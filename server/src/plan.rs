@@ -139,7 +139,7 @@ pub fn reminders(st: &AppState, t: i64) -> rusqlite::Result<Vec<(i64, String)>> 
             }
             let local = t + tz * 60;
             let minute = local.rem_euclid(86_400) / 60;
-            // The diary day starts at 01:00 (ui.js dayOf).
+            // The diary day starts at 01:00 (ui.ts dayOf).
             let day = chrono_day(local - 3600);
             for (meal, at) in REMIND_AT {
                 if !(at..at + 30).contains(&minute) {

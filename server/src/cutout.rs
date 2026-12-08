@@ -1,5 +1,5 @@
 //! NAS fallback cutout. Same u2netp model and sticker look as the PWA
-//! (`web-src/src/cutout.js`): food only, white outline, long side `MAX` px.
+//! (`web-src/src/cutout.ts`): food only, white outline, long side `MAX` px.
 
 use std::path::Path;
 

@@ -154,7 +154,7 @@ impl Note<'_> {
     }
 }
 
-/// Same words as the app (`rx.*` in web-src/src/i18n.js).
+/// Same words as the app (`rx.*` in web-src/src/i18n.svelte.ts).
 fn reaction_label(kind: &str, zh: bool) -> &'static str {
     match (kind, zh) {
         ("cheer", false) => "잘했어",

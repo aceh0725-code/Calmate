@@ -36,5 +36,6 @@ cd server && CALMATE_WEB=../web-src/dist CALMATE_SECURE_COOKIE=0 cargo run -- se
 
 - 누끼 모델 `web-src/public/models/u2netp.onnx`: U²-Net(u2netp, Xuebin Qin 외), Apache-2.0. ONNX 변환본은 rembg 릴리스에서 받았다.
 - 손글씨 글꼴 `web-src/public/fonts/calmate-pen.woff2`: 나눔손글씨 펜(Nanum Pen Script, NHN)을 웹용 글자만 남기고 이름을 바꾼 것, SIL OFL 1.1 (`calmate-pen-OFL.txt`).
+- 한자 손글씨 글꼴 `web-src/public/fonts/calmate-pen-zh.woff2`: ZCOOL KuaiLe(The ZCOOL KuaiLe Project Authors)에서 자주 쓰는 한자 3,755자만 남긴 것, SIL OFL 1.1 (`calmate-pen-zh-OFL.txt`).
 - onnxruntime-web (MIT), tract (MIT/Apache-2.0).
 - 화면 구성은 nosh·CalJimi를 참고했지만 그 앱들의 코드·그림·문구는 쓰지 않았다. 아이콘은 직접 그렸다.

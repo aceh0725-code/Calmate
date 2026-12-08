@@ -3,6 +3,13 @@
   src: url('/fonts/calmate-pen.woff2') format('woff2');
   font-display: swap;
 }
+/* Han characters (ZCOOL KuaiLe, 3,755 common hanzi): fetched only when a page shows them. */
+@font-face {
+  font-family: 'Calmate Pen';
+  src: url('/fonts/calmate-pen-zh.woff2') format('woff2');
+  font-display: swap;
+  unicode-range: U+3000-303F, U+4E00-9FFF, U+FF01-FF5E;
+}
 
 :root {
   --bg: #f4f1ec;
@@ -240,7 +247,7 @@ textarea { resize: none; }
 .lang button { padding: 6px 14px; border-radius: 999px; background: #fff; box-shadow: inset 0 0 0 1.5px var(--line); color: #8a7f75; font-weight: 600; font-size: 13px; }
 .lang button.on { background: var(--ink); color: #fff; box-shadow: none; }
 
-/* Chinese: the handwriting font has no Han characters, so they fall back to a
-   Chinese system font (not a Korean one, whose Han glyphs look different). */
+/* Chinese: body text uses a Chinese system font (not a Korean one, whose Han
+   glyphs look different); rare hanzi outside the pen subset fall back the same way. */
 html:lang(zh) body { font-family: -apple-system, 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif; }
 html:lang(zh) .pen, html:lang(zh) .logo { font-family: 'Calmate Pen', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif; }

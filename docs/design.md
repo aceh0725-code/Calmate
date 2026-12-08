@@ -47,10 +47,10 @@
 1. **촬영**: PWA가 사진을 1024px JPEG(약 150KB)와 256px 미리보기로 줄여 `POST /api/meals`로 올린다.
 2. **즉시 표시**: 서버가 식사를 `pending` 상태로 저장하고 응답한다. 화면에는 흰 테두리 둥근 사각 스티커가 바로 붙는다. 친구에게 SSE/푸시로 알린다.
 3. **AI 작업**: 노트북 워커가 `GET /api/worker/next?wait=30`(long-poll)으로 일감을 가져간다.
-   - Qwen3-VL-4B에 영어 프롬프트를 보낸다 (형식 `name | portion | grams`, 같은 음식은 한 번만, 최대 12줄, repeat penalty 1.15, 최대 300토큰).
-   - 배경 제거 모델로 음식만 오려 투명 WebP 스티커를 만든다 (nosh처럼 흰 외곽선 포함).
+   - Qwen3-VL-4B에 영어 프롬프트를 보낸다 (형식 `name | grams | kcal`, 같은 음식은 한 번만, 물·소스 제외, 최대 12줄, repeat penalty 1.15, 최대 300토큰).
+   - 스티커는 워커가 만들지 않는다. 폰이 오리고, 못 하면 NAS가 오린다 (2026-12-08 결정).
    - `POST /api/worker/result`로 결과를 올린다.
-4. **매칭**: 서버가 영어 음식 이름을 별칭 표(`food_alias`)로 영양 DB 항목에 연결하고, `grams × 100g당 kcal`로 계산한다. 상태는 `review`가 된다.
+4. **매칭**: 서버가 영어 음식 이름을 별칭 표(`food_alias`)로 영양 DB 항목에 연결하고, `grams × 100g당 kcal`로 계산한다. DB에 없는 음식은 모델이 짐작한 kcal을 쓴다. 상태는 `review`가 된다.
 5. **확인**: 사용자가 확인 시트에서 음식·양을 고치거나 그대로 확정한다(`confirmed`).
    - 고친 내용은 별칭 표에 학습된다. 예: AI가 "Seafood pancake"라고 하면 다음부터는 바로 "해물파전"이 된다.
 6. **공유**: 하루 합계가 갱신되고, 친구 화면에도 스티커와 남은 칼로리가 반영된다.
@@ -76,9 +76,8 @@ meal_items(id, meal_id, food_id /*nullable*/, label, grams, kcal, carb, protein,
 
 foods(id, name_ko, kcal_100g, carb_100g, protein_100g, fat_100g, serving_g, src)  -- 식약처 DB
 foods_fts(name_ko)                     -- FTS5 검색
-food_alias(alias_en, food_id, hits)    -- AI 영어 이름 → foods, 수정으로 학습
-
-jobs(id, meal_id, state /*queued|taken|done|failed*/, taken_at, attempts)
+food_alias(alias /*소문자 영어 이름*/, food_id, hits)   -- AI 이름 → foods, 수정으로 학습
+-- AI 일감은 따로 표를 두지 않는다: meals.ai_tries·ai_taken, meal_items.ai_name (스키마 6)
 push_subs(endpoint, user_id, p256dh, auth, lang /*알림 문구 언어*/, created_at)
 reactions(id, meal_id, from_user, kind /*응원|경고 등*/, created_at)
 ```
@@ -103,8 +102,9 @@ reactions(id, meal_id, from_user, kind /*응원|경고 등*/, created_at)
 | GET | `/api/events` | SSE 스트림 |
 | GET | `/api/push/key` | VAPID 공개키 |
 | POST | `/api/push/subscribe`, `/api/push/unsubscribe` | Web Push 등록·해제 |
-| GET | `/api/worker/next?wait=30` | 워커 long-poll (워커 토큰 인증) |
-| POST | `/api/worker/result` | 인식 결과 + 스티커 |
+| GET | `/api/worker/next?wait=30` | 워커 long-poll (워커 토큰 인증), 없으면 204 |
+| GET | `/api/worker/photo/{id}` | 워커가 인식할 사진 |
+| POST | `/api/worker/result` | 인식 결과 `{id, items:[{name, grams, kcal}]}` |
 
 ## 6. PWA 화면
 
@@ -256,6 +256,14 @@ reactions(id, meal_id, from_user, kind /*응원|경고 등*/, created_at)
   - 목표 체중, 물 목표(최근 체중 × 33ml, 1.5~3.5L), 기록 화면의 체중 통계(처음·지금·목표·변화·남은).
   - 주간 리포트(`#/report`): 평균·기록일·초과일·운동·물·체중 변화, 탄단지 칼로리 비율 도넛, 규칙 기반 한마디(나트륨 2000mg, 단백질 15%, 지방 35%, 당류 50g, 식이섬유 15g 기준). 의료 조언이 아님을 적는다.
   - 끼니 알림: 메뉴에서 켜면 폰 시간대 기준 9:30·13:00·19:30에 그 끼니 기록이 없을 때 푸시. 서버가 1분마다 확인하고 같은 알림은 한 번만 보낸다(`plan.rs`). 스키마 5: `exercises`, `users.weight_goal·fast_start·fast_hours·remind·tz`.
+
+- **AI 음식 인식과 실시간 갱신 (2026-12-09)**
+  - 워커는 같은 실행 파일의 `calmate worker` 명령이다(노트북). `GET /api/worker/next?wait=30`으로 기다리다 일감이 오면 llama-server(Qwen3-VL-4B, CPU, `-t 8 --image-max-tokens 256`)를 띄우고, 5분 동안 일이 없으면 끈다. 서버와는 `data_dir/worker.token`(첫 실행 때 생성, `calmate worker-token`으로 확인)으로 인증한다.
+  - 일감: 사진만 있고 항목이 없는 `pending` 식사 중 3일 이내, 만든 지 3초 지난 것(폰이 이름을 바로 보내는 경우를 기다림). 가져간 뒤 5분 안에 답이 없으면 다시 내준다. 최대 3번. 아무것도 못 찾으면 다시 시도하지 않는다. 사용자가 항목을 한 번이라도 고치면 AI는 그 식사를 건드리지 않는다.
+  - 매칭: 이름을 소문자 단어로 바꾼 뒤 가장 긴 연속 단어 묶음부터 별칭을 찾는다("white rice bowl" → "white rice"). 복수형(-s, -es)도 본다. 모델이 한국어 이름을 쓰면 같은 이름의 일반 음식을 찾는다. 별칭 시드는 `server/assets/aliases.tsv`(274개, 중국집 메뉴 포함: 짜장면·짬뽕·탕수육·마파두부·깐풍기·양장피·마라탕·라조기·유산슬). 꿔바로우는 탕수육으로 본다. 시작할 때마다 시드를 넣되 학습된 것은 덮지 않는다.
+  - 학습: AI 항목은 `ai_name`을 갖고, 고치기 시트가 그 값을 그대로 돌려보낸다. 사용자가 DB 음식을 고르면 `ai_name → food_id` 별칭이 생기거나 바뀐다. 줄 순서와 무관하다.
+  - 화면: AI가 채운 식사는 홈 카드에 `AI` 표시, 상세에 "AI가 짐작한 내용이에요" 와 "맞아요"(확정) 버튼.
+  - 실시간: `GET /api/events`(SSE). 바뀐 일기의 주인 id를 본인과 친구에게만 보낸다. 앱은 그 사람의 지금 보는 날을 다시 읽는다. 앱이 뒤로 가면 연결을 끊고, 다시 앞으로 오면 잇고 새로 읽는다. 놓친 이벤트가 있으면 `0`을 보내 전부 다시 읽게 한다. Synology 역방향 프록시가 붙잡지 않도록 `X-Accel-Buffering: no`.
 
 ## 10. 미정 사항
 

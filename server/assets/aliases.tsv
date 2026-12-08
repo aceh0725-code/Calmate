@@ -1,0 +1,276 @@
+# AI (English) dish name -> generic food name in foods.tsv. Lowercase, one per line.
+# Seeded on every start without overwriting; corrections in the app add more.
+rice	쌀밥
+white rice	쌀밥
+steamed rice	쌀밥
+cooked rice	쌀밥
+bowl of rice	쌀밥
+multigrain rice	잡곡밥
+mixed grain rice	잡곡밥
+brown rice	현미밥
+black rice	흑미밥
+bibimbap	비빔밥
+dolsot bibimbap	비빔밥 돌솥
+fried rice	볶음밥
+kimchi fried rice	볶음밥 김치
+omurice	오므라이스
+curry rice	카레라이스
+curry	카레라이스
+gimbap	김밥
+kimbap	김밥
+tuna gimbap	김밥 참치
+triangle gimbap	삼각김밥
+rice ball	주먹밥
+porridge	흰죽
+rice porridge	흰죽
+pumpkin porridge	호박죽
+abalone porridge	전복죽
+kimchi	배추김치
+napa cabbage kimchi	배추김치
+cabbage kimchi	배추김치
+radish kimchi	깍두기
+kkakdugi	깍두기
+cubed radish kimchi	깍두기
+young radish kimchi	열무김치
+cucumber kimchi	오이소박이
+green onion kimchi	파김치
+water kimchi	나박김치
+kimchi stew	김치찌개
+kimchi jjigae	김치찌개
+soybean paste stew	된장찌개
+doenjang jjigae	된장찌개
+doenjang stew	된장찌개
+soft tofu stew	순두부찌개 모듬
+sundubu jjigae	순두부찌개 모듬
+army stew	부대찌개
+budae jjigae	부대찌개
+spicy fish stew	해물 매운탕
+seaweed soup	미역국
+miyeok guk	미역국
+beef radish soup	무국 소고기
+radish soup	무국
+bean sprout soup	콩나물국
+beef bone soup	사골국
+ox bone soup	설렁탕
+seolleongtang	설렁탕
+galbitang	갈비탕
+short rib soup	갈비탕
+beef rib soup	갈비탕
+ginseng chicken soup	삼계탕
+samgyetang	삼계탕
+spicy beef soup	육개장
+yukgaejang	육개장
+pork bone soup	감자탕
+gamjatang	감자탕
+blood sausage soup	순대국
+sundae guk	순대국
+hangover soup	뼈다귀해장국
+fish cake soup	어묵국
+rice cake soup	떡국
+tteokguk	떡국
+dumpling soup	만두국
+egg soup	달걀국
+bulgogi	소불고기
+beef bulgogi	소불고기
+pork bulgogi	돼지불고기 간장
+spicy pork bulgogi	제육볶음
+spicy pork	제육볶음
+stir fried pork	제육볶음
+jeyuk bokkeum	제육볶음
+galbi	갈비구이 소고기 양념
+grilled short ribs	갈비구이 소고기 양념
+la galbi	갈비구이 소고기 양념
+braised short ribs	갈비찜 소고기
+galbi jjim	갈비찜 소고기
+pork belly	삼겹살구이
+grilled pork belly	삼겹살구이
+samgyeopsal	삼겹살구이
+boiled pork	제육(돼지고기 수육)
+bossam	제육(돼지고기 수육)
+jokbal	족발
+pig trotters	족발
+dakgalbi	닭볶음(닭갈비) 매운양념
+spicy stir fried chicken	닭볶음(닭갈비) 매운양념
+braised chicken	닭찜 안동찜닭
+jjimdak	닭찜 안동찜닭
+spicy braised chicken	닭볶음탕
+fried chicken	닭튀김
+korean fried chicken	닭튀김 양념
+seasoned fried chicken	닭튀김 양념
+grilled mackerel	고등어구이
+mackerel	고등어구이
+grilled fish	고등어구이
+braised mackerel	고등어조림
+grilled hairtail	갈치구이
+braised tofu	두부조림
+tofu	두부조림
+pan fried tofu	두부부침
+fried egg	달걀후라이
+rolled omelette	달걀말이
+egg roll	달걀말이
+steamed egg	달걀찜
+stir fried anchovies	멸치볶음
+anchovies	멸치볶음
+stir fried fish cake	어묵볶음
+fish cake	어묵볶음
+spinach side dish	시금치나물
+seasoned spinach	시금치나물
+bean sprouts	콩나물무침
+seasoned bean sprouts	콩나물무침
+bean sprout salad	콩나물무침
+mung bean sprouts	숙주나물
+bracken	고사리나물
+braised potatoes	감자조림
+stir fried potatoes	감자볶음
+potato salad	감자샐러드
+glass noodles	잡채
+japchae	잡채
+stir fried glass noodles	잡채
+seafood pancake	해물파전
+green onion pancake	파전
+scallion pancake	파전
+kimchi pancake	김치전
+potato pancake	감자전
+mung bean pancake	녹두빈대떡
+pancake	파전
+tteokbokki	떡볶이
+spicy rice cakes	떡볶이
+rice cakes	떡볶이
+sundae	순대
+korean sausage	순대
+fried dumplings	군만두
+dumplings	고기만두
+mandu	고기만두
+steamed dumplings	고기만두
+cold noodles	물냉면
+naengmyeon	물냉면
+spicy cold noodles	비빔냉면
+bibim naengmyeon	비빔냉면
+spicy noodles	비빔국수
+noodle soup	잔치국수
+knife cut noodles	칼국수
+kalguksu	칼국수
+ramen	라면
+ramyeon	라면
+instant noodles	라면
+udon	우동
+jjajangmyeon	짜장면
+jajangmyeon	짜장면
+black bean noodles	짜장면
+noodles in black bean sauce	짜장면
+jjamppong	짬뽕
+spicy seafood noodle soup	짬뽕
+spicy seafood noodles	짬뽕
+sweet and sour pork	탕수육
+tangsuyuk	탕수육
+mapo tofu	마파두부
+kkanpunggi	깐풍기
+spicy garlic chicken	깐풍기
+yangjangpi	양장피
+malatang	마라탕
+mala soup	마라탕
+lazi chicken	라조기
+yusanseul	유산슬
+fried rice with egg	볶음밥
+egg fried rice	볶음밥
+chinese fried rice	볶음밥
+fried shrimp	새우튀김
+shrimp tempura	새우튀김
+sushi	모듬 초밥
+sashimi	모듬회
+raw fish	모듬회
+pork cutlet	돈가스
+tonkatsu	돈가스
+donkatsu	돈가스
+cheese pork cutlet	돈가스 치즈
+spaghetti	스파게티
+pasta	스파게티
+tomato pasta	스파게티 미트소스
+cream pasta	스파게티 크림소스
+carbonara	스파게티 까르보나라소스
+pizza	피자
+cheese pizza	피자 치즈피자
+pepperoni pizza	피자 페퍼로니피자
+hamburger	햄버거
+burger	햄버거
+cheeseburger	햄버거 치즈
+sandwich	샌드위치
+toast	토스트(식빵)
+french fries	감자튀김
+fries	감자튀김
+salad	샐러드 채소
+green salad	샐러드 채소
+vegetable salad	샐러드 채소
+steak	소등심 스테이크
+beef steak	소등심 스테이크
+ribeye steak	소등심 스테이크
+grilled beef	소갈비 구이
+grilled pork	돼지갈비구이
+hot dog	핫도그
+corn dog	핫도그
+bread	식빵
+white bread	식빵
+bagel	베이글
+donut	도넛
+doughnut	도넛
+cake	케이크 생크림케이크
+cereal	시리얼 우유
+fruit salad	과일샐러드
+rice cake	가래떡
+sweet potato	고구마 찐고구마
+steamed sweet potato	고구마 찐고구마
+potato	감자 찐감자
+corn	옥수수 찐옥수수
+sujebi	수제비
+hand torn noodle soup	수제비
+seafood noodles	짬뽕
+jjamppong rice	짬뽕밥
+jjajang rice	짜장밥
+udon noodles	우동
+rice noodles	쌀국수
+pho	쌀국수
+buckwheat noodles	막국수
+makguksu	막국수
+cold soybean noodle soup	콩국수
+sushi rolls	김밥
+beef tartare	육회
+yukhoe	육회
+raw fish bibimbap	회덮밥
+spicy raw fish salad	회무침
+egg rice bowl	계란덮밥
+fried pork	탕수육
+crispy pork	탕수육
+guobaorou	탕수육
+sweet and sour shrimp	깐풍새우
+chinese japchae	중식잡채
+fried tofu	두부부침
+kimchi with tofu	두부김치
+tofu kimchi	두부김치
+stir fried kimchi	김치볶음
+grilled corn	옥수수구이
+pork rib	돼지갈비구이
+pork ribs	돼지갈비구이
+grilled pork ribs	돼지갈비구이
+hamburg steak	함박스테이크
+hamburger steak	함박스테이크
+chicken nuggets	닭튀김 너겟
+chicken wings	닭튀김 날개
+pancakes	핫케이크
+hotcake	핫케이크
+garlic bread	마늘빵
+fish cutlet	생선까스
+cheesecake	케이크 치즈케이크
+chocolate cake	케이크 초콜릿케이크
+sweet potato fries	고구마튀김
+candied sweet potato	고구마맛탕
+fish cake skewers	어묵탕
+oden	어묵탕
+fish cake stew	어묵탕
+gukbap	콩나물국밥
+pork and rice soup	국밥 순대국밥
+spicy stir fried squid	오징어볶음
+stir fried squid	오징어볶음
+spicy squid	오징어볶음
+stir fried octopus	낙지볶음
+spicy octopus	낙지볶음
+beef stew	소고기스튜

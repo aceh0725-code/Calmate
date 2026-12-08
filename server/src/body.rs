@@ -47,6 +47,8 @@ pub(crate) async fn set(State(st): State<AppState>, User(uid): User, Path(day): 
          ON CONFLICT(user_id, day) DO UPDATE SET water_ml = excluded.water_ml, weight = excluded.weight",
         (uid, &day, water, weight),
     )?;
+    drop(db);
+    crate::events::changed(&st, uid);
     Ok(Json(json!({ "water_ml": water, "weight": weight })))
 }
 

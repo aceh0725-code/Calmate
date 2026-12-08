@@ -10,6 +10,8 @@ struct T {
     _dir: tempfile::TempDir,
     data: std::path::PathBuf,
     web: std::path::PathBuf,
+    /// `Authorization` header value of the laptop worker.
+    worker: String,
 }
 
 async fn setup() -> T {
@@ -23,11 +25,12 @@ async fn setup() -> T {
     calmate::add_user(&state, "mine", "pw-me-123", 1800).unwrap();
     calmate::add_user(&state, "friend", "pw-friend-123", 1500).unwrap();
     calmate::add_user(&state, "stranger", "pw-stranger-123", 2000).unwrap();
+    let worker = format!("Bearer {}", calmate::worker_token(&state));
     let app = calmate::router(state);
     let me = login(&app, "mine", "pw-me-123").await;
     let fr = login(&app, "friend", "pw-friend-123").await;
     befriend(&app, &me, &fr).await;
-    T { app, _dir: dir, data, web }
+    T { app, _dir: dir, data, web, worker }
 }
 
 async fn me_of(app: &Router, cookie: &str) -> Value {
@@ -412,6 +415,7 @@ fn trial_database_moves_to_many_friends() {
             "CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
                kcal_goal INTEGER NOT NULL, created_at INTEGER NOT NULL, friend_id INTEGER REFERENCES users(id) ON DELETE SET NULL);
              INSERT INTO users VALUES(1, '나', 'x', 1800, 0, 2), (2, '친구', 'x', 1500, 0, 1), (3, 'solo', 'x', 2000, 0, NULL);
+             CREATE TABLE meals(id INTEGER PRIMARY KEY);
              CREATE TABLE meal_items(id INTEGER PRIMARY KEY, meal_id INTEGER NOT NULL, label TEXT NOT NULL);
              PRAGMA user_version=1;",
         )
@@ -647,6 +651,8 @@ fn version_3_database_gets_water_weight_and_more_nutrients() {
              ALTER TABLE users DROP COLUMN fast_hours; ALTER TABLE users DROP COLUMN remind; ALTER TABLE users DROP COLUMN tz;
              DROP TABLE body_logs; ALTER TABLE meal_items DROP COLUMN fiber; ALTER TABLE meal_items DROP COLUMN sugar;
              ALTER TABLE meal_items DROP COLUMN sodium; DROP TABLE foods;
+             DROP TABLE food_alias; ALTER TABLE meal_items DROP COLUMN ai_name;
+             ALTER TABLE meals DROP COLUMN ai_tries; ALTER TABLE meals DROP COLUMN ai_taken;
              CREATE TABLE foods(id INTEGER PRIMARY KEY, name TEXT NOT NULL, maker TEXT, unit TEXT NOT NULL, serving REAL,
                kcal REAL NOT NULL, carb REAL, protein REAL, fat REAL);
              INSERT INTO foods VALUES(1, 'old', NULL, 'g', NULL, 1, NULL, 1, NULL);
@@ -658,7 +664,7 @@ fn version_3_database_gets_water_weight_and_more_nutrients() {
     let db = rusqlite::Connection::open(dir.path().join("d").join("calmate.db")).unwrap();
     let v: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
     let n: i64 = db.query_row("SELECT count(*) FROM foods WHERE sodium IS NOT NULL", [], |r| r.get(0)).unwrap();
-    assert_eq!(v, 5);
+    assert_eq!(v, 6);
     assert!(n > 10_000, "foods reloaded with sodium: {n}");
     db.execute("INSERT INTO body_logs(user_id, day, water_ml) VALUES(1, '2026-12-07', 250)", []).unwrap();
     db.prepare("SELECT fiber, sugar, sodium FROM meal_items").unwrap();
@@ -740,4 +746,154 @@ async fn exercise_settings_and_reminders() {
     assert_eq!(due(dinner), vec![(1, "dinner:2026-12-08".to_string())]);
     send(&app, set(json!({"fast": false}))).await;
     assert!(me_of(&app, &me).await["fast_start"].is_null());
+}
+
+fn as_worker(t: &T, method: &str, uri: &str, body: Option<Value>) -> Request<Body> {
+    let mut r = req(method, uri, None, body);
+    r.headers_mut().insert(header::AUTHORIZATION, t.worker.parse().unwrap());
+    r
+}
+
+/// Makes every meal old enough for the worker (new ones settle for a few seconds).
+fn settle(t: &T) {
+    let db = rusqlite::Connection::open(t.data.join("calmate.db")).unwrap();
+    db.execute("UPDATE meals SET created_at = created_at - 10", []).unwrap();
+}
+
+async fn food_id(t: &T, cookie: &str, name: &str) -> i64 {
+    let (_, b, _) = send(&t.app, req("GET", &format!("/api/foods?q={}", urlencode(name)), Some(cookie), None)).await;
+    let f = json_of(&b).as_array().unwrap().iter().find(|f| f["name"] == name && f["maker"].is_null()).cloned().unwrap();
+    f["id"].as_i64().unwrap()
+}
+
+fn urlencode(s: &str) -> String {
+    s.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+#[tokio::test]
+async fn ai_worker_fills_pending_meals_and_learns_corrections() {
+    let t = setup().await;
+    let me = login(&t.app, "mine", "pw-me-123").await;
+    // Users can't act as the worker, and a wrong token is refused.
+    let (s, _, _) = send(&t.app, req("GET", "/api/worker/next", Some(&me), None)).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+    let mut bad = req("GET", "/api/worker/next", None, None);
+    bad.headers_mut().insert(header::AUTHORIZATION, "Bearer nope".parse().unwrap());
+    assert_eq!(send(&t.app, bad).await.0, StatusCode::UNAUTHORIZED);
+
+    let (_, b, _) = send(&t.app, upload(&me, "2026-12-09")).await;
+    let id = json_of(&b)["id"].as_i64().unwrap();
+    // Not yet: the phone may still be sending items for it.
+    assert_eq!(send(&t.app, as_worker(&t, "GET", "/api/worker/next", None)).await.0, StatusCode::NO_CONTENT);
+    settle(&t);
+    let (s, b, _) = send(&t.app, as_worker(&t, "GET", "/api/worker/next", None)).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(json_of(&b)["id"], json!(id));
+    // Taken: nobody else gets it while the lease runs.
+    assert_eq!(send(&t.app, as_worker(&t, "GET", "/api/worker/next", None)).await.0, StatusCode::NO_CONTENT);
+    let (s, b, _) = send(&t.app, as_worker(&t, "GET", &format!("/api/worker/photo/{id}"), None)).await;
+    assert_eq!((s, b.as_slice()), (StatusCode::OK, JPEG));
+
+    let found = json!({"id": id, "items": [
+        {"name": "Kimchi Jjigae", "grams": 300, "kcal": 1},
+        {"name": "White rice bowl", "grams": 210},
+        {"name": "Mystery dish", "grams": 150, "kcal": 333},
+    ]});
+    let (s, b, _) = send(&t.app, as_worker(&t, "POST", "/api/worker/result", Some(found.clone()))).await;
+    assert_eq!((s, json_of(&b)["applied"].clone()), (StatusCode::OK, json!(true)));
+    let (_, b, _) = send(&t.app, req("GET", "/api/days/2026-12-09", Some(&me), None)).await;
+    let m = &json_of(&b)["meals"][0];
+    assert_eq!(m["status"], "review");
+    let items = m["items"].as_array().unwrap();
+    assert_eq!(items.len(), 3);
+    assert_eq!((items[0]["label"].as_str(), items[0]["source"].as_str(), items[0]["ai_name"].as_str()), (Some("김치찌개"), Some("ai"), Some("Kimchi Jjigae")));
+    assert!(items[0]["food_id"].is_i64() && items[0]["kcal"].as_f64().unwrap() > 50.0, "DB kcal, not the model's: {}", items[0]);
+    assert!(items[0]["protein"].is_f64());
+    assert_eq!(items[1]["label"], "쌀밥");
+    assert_eq!(items[1]["grams"], json!(210.0));
+    assert_eq!((items[2]["label"].as_str(), items[2]["kcal"].as_f64(), items[2]["food_id"].is_null()), (Some("Mystery dish"), Some(333.0), true));
+    // A second answer for the same meal changes nothing.
+    let (_, b, _) = send(&t.app, as_worker(&t, "POST", "/api/worker/result", Some(found))).await;
+    assert_eq!(json_of(&b)["applied"], json!(false));
+
+    // The user corrects the unknown dish; the next photo of it is matched.
+    let jja = food_id(&t, &me, "짜장면").await;
+    let mut fixed: Vec<Value> = items.clone();
+    fixed[2] = json!({"label": "짜장면", "grams": 650, "kcal": 800, "food_id": jja, "ai_name": "Mystery dish"});
+    let (s, _, _) = send(&t.app, req("PATCH", &format!("/api/meals/{id}"), Some(&me), Some(json!({"items": fixed, "status": "confirmed"})))).await;
+    assert_eq!(s, StatusCode::OK);
+    let (_, b, _) = send(&t.app, upload(&me, "2026-12-09")).await;
+    let id2 = json_of(&b)["id"].as_i64().unwrap();
+    settle(&t);
+    let (_, b, _) = send(&t.app, as_worker(&t, "GET", "/api/worker/next", None)).await;
+    assert_eq!(json_of(&b)["id"], json!(id2));
+    let (_, b, _) = send(&t.app, as_worker(&t, "POST", "/api/worker/result", Some(json!({"id": id2, "items": [{"name": "mystery dishes", "grams": 500}]})))).await;
+    assert_eq!(json_of(&b)["applied"], json!(true));
+    let (_, b, _) = send(&t.app, req("GET", "/api/days/2026-12-09", Some(&me), None)).await;
+    let it = &json_of(&b)["meals"][1]["items"][0];
+    assert_eq!((it["label"].as_str(), it["food_id"].as_i64()), (Some("짜장면"), Some(jja)));
+
+    // A meal the user emptied by hand stays theirs: the AI doesn't refill it.
+    let (_, b, _) = send(&t.app, upload(&me, "2026-12-09")).await;
+    let mine = json_of(&b)["id"].as_i64().unwrap();
+    let (s, _, _) = send(&t.app, req("PATCH", &format!("/api/meals/{mine}"), Some(&me), Some(json!({"items": [], "status": "pending"})))).await;
+    assert_eq!(s, StatusCode::OK);
+    settle(&t);
+    assert_eq!(send(&t.app, as_worker(&t, "GET", "/api/worker/next", None)).await.0, StatusCode::NO_CONTENT);
+
+    // Nothing found is not retried.
+    let (_, b, _) = send(&t.app, upload(&me, "2026-12-09")).await;
+    let id3 = json_of(&b)["id"].as_i64().unwrap();
+    settle(&t);
+    let (_, b, _) = send(&t.app, as_worker(&t, "GET", "/api/worker/next", None)).await;
+    assert_eq!(json_of(&b)["id"], json!(id3));
+    send(&t.app, as_worker(&t, "POST", "/api/worker/result", Some(json!({"id": id3, "items": []})))).await;
+    settle(&t);
+    let db = rusqlite::Connection::open(t.data.join("calmate.db")).unwrap();
+    db.execute("UPDATE meals SET ai_taken = NULL", []).unwrap();
+    assert_eq!(send(&t.app, as_worker(&t, "GET", "/api/worker/next", None)).await.0, StatusCode::NO_CONTENT);
+    let (s, _, _) = send(&t.app, as_worker(&t, "POST", "/api/worker/result", Some(json!({"id": id3, "items": [{"name": "", "grams": 1}]})))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn worker_long_poll_wakes_for_a_new_meal() {
+    let t = setup().await;
+    let me = login(&t.app, "mine", "pw-me-123").await;
+    let app = t.app.clone();
+    let poll = tokio::spawn(async move {
+        let started = std::time::Instant::now();
+        let mut r = req("GET", "/api/worker/next?wait=20", None, None);
+        r.headers_mut().insert(header::AUTHORIZATION, t.worker.parse().unwrap());
+        let (s, b, _) = send(&app, r).await;
+        (s, b, started.elapsed())
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let (_, b, _) = send(&t.app, upload(&me, "2026-12-09")).await;
+    let id = json_of(&b)["id"].as_i64().unwrap();
+    let (s, b, took) = poll.await.unwrap();
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(json_of(&b)["id"], json!(id));
+    assert!(took.as_secs() < 10, "woken after the settle time, not at the timeout: {took:?}");
+}
+
+#[tokio::test]
+async fn live_events_reach_owner_and_friends_only() {
+    let t = setup().await;
+    let me = login(&t.app, "mine", "pw-me-123").await;
+    let fr = login(&t.app, "friend", "pw-friend-123").await;
+    let st = login(&t.app, "stranger", "pw-stranger-123").await;
+    let open = |c: &str| t.app.clone().oneshot(req("GET", "/api/events", Some(c), None));
+    let (mine, strangers) = (open(&me).await.unwrap(), open(&st).await.unwrap());
+    assert_eq!(mine.headers()[header::CONTENT_TYPE], "text/event-stream");
+    let fid = me_of(&t.app, &fr).await["id"].as_i64().unwrap();
+    let (s, _, _) = send(&t.app, req("PUT", "/api/body/2026-12-09", Some(&fr), Some(json!({"water_ml": 250})))).await;
+    assert_eq!(s, StatusCode::OK);
+    let wait = std::time::Duration::from_secs(2);
+    let mut body = mine.into_body();
+    let frame = tokio::time::timeout(wait, body.frame()).await.expect("friend's change arrives").unwrap().unwrap();
+    let text = String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap();
+    assert_eq!(text, format!("data: {fid}\n\n"));
+    let mut other = strangers.into_body();
+    assert!(tokio::time::timeout(std::time::Duration::from_millis(300), other.frame()).await.is_err(), "strangers hear nothing");
 }

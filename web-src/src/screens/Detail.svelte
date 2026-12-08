@@ -8,6 +8,9 @@
 
 <script lang="ts">
   import { S, findMeal, loadDay, friendOf, me } from '../store.svelte.ts';
+  import { api } from '../api.ts';
+  import { toast } from '../toast.svelte.ts';
+  import { sfx } from '../sound.ts';
   import { openLazy } from '../sheet.svelte.ts';
   import { SHEETS } from '../lazy.ts';
   import { icon, kcalOf, nameOf, mealLabel, macro } from '../ui.ts';
@@ -49,6 +52,17 @@
 
   // '–' when no item has the value (typed by hand, or not in the DB).
   const num = (m: Meal, k: NutrientKey, unit: string) => (m.items.some((i) => i[k] != null) ? `${macro(m, k)}${unit}` : '–');
+  /** The AI's guess is right as it is. */
+  async function confirm(m: Meal, uid: number, day: string) {
+    try {
+      await api(`/meals/${m.id}`, { method: 'PATCH', json: { status: 'confirmed' } });
+      sfx('success');
+      await loadDay(uid, day, true);
+    } catch {
+      sfx('oops');
+      toast(t('saveFail'));
+    }
+  }
   const NUTRI: [NutrientKey, string][] = [['carb', 'g'], ['protein', 'g'], ['fat', 'g'], ['fiber', 'g'], ['sugar', 'g'], ['sodium', 'mg']];
 </script>
 
@@ -72,7 +86,11 @@
       {/each}
     </div>
     {#if m.note}<div class="memo big pen">{m.note}</div>{/if}
-    <button class="pill edit" onclick={() => openLazy(SHEETS.edit, { m, uid, day })}><i>{@html icon.edit}</i>{t('edit')}</button>
+    {#if m.status === 'review'}<p class="ai-note">{t('aiGuess')}</p>{/if}
+    <div class="acts">
+      {#if m.status === 'review'}<button class="pill" onclick={() => confirm(m, uid, day)}>{t('aiRight')}</button>{/if}
+      <button class="pill edit" onclick={() => openLazy(SHEETS.edit, { m, uid, day })}><i>{@html icon.edit}</i>{t('edit')}</button>
+    </div>
   </main>
 {/if}
 
@@ -91,7 +109,9 @@
   .nutri :global(div) { display: flex; flex-direction: column; }
   .nutri :global(small) { color: var(--gray); font-size: 12px; }
   .nutri :global(b) { font-size: 26px; font-weight: 400; color: var(--brown); }
-  .pill.edit { display: flex; align-items: center; gap: 6px; margin: 30px auto 0; }
+  .pill.edit { display: flex; align-items: center; gap: 6px; }
+  .acts { display: flex; justify-content: center; gap: 10px; margin-top: 30px; }
+  .ai-note { margin: 18px 0 0; text-align: center; color: var(--brown); font-size: 14px; }
   .pill.edit :global(svg) { width: 18px; height: 18px; }
   /* Nutrients: 3 x 2 like nosh */
   .nutri { row-gap: 18px; }

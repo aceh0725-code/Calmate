@@ -1,11 +1,14 @@
+mod ai;
 mod auth;
 mod body;
 mod cutout;
+mod events;
 mod foods;
 mod friends;
 mod meals;
 mod plan;
 mod push;
+pub mod worker;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -43,6 +46,12 @@ struct Inner {
     pushed: Mutex<HashMap<(i64, &'static str), i64>>,
     /// Reminders already sent: (user, what, local day or fast start).
     reminded: Mutex<std::collections::HashSet<(i64, String)>>,
+    /// Live updates: the id of the user whose diary changed.
+    events: tokio::sync::broadcast::Sender<i64>,
+    /// Wakes the AI worker's long-poll when a meal needs recognising.
+    jobs: tokio::sync::Notify,
+    /// Secret the laptop worker sends (`data_dir/worker.token`).
+    worker_token: String,
 }
 
 impl AppState {
@@ -130,7 +139,7 @@ pub fn open(cfg: &Config) -> Result<AppState, Box<dyn std::error::Error>> {
     db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;")?;
     let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     if version == 0 {
-        db.execute_batch(&format!("BEGIN; {SCHEMA} {FRIENDS} {} {BODY} {PLAN} PRAGMA user_version=5; COMMIT;", foods::SCHEMA))?;
+        db.execute_batch(&format!("BEGIN; {SCHEMA} {FRIENDS} {} {BODY} {PLAN} {} PRAGMA user_version=6; COMMIT;", foods::SCHEMA, ai::SCHEMA))?;
     }
     if version == 1 {
         migrate_v1(&mut db)?;
@@ -150,7 +159,11 @@ pub fn open(cfg: &Config) -> Result<AppState, Box<dyn std::error::Error>> {
     if (1..=4).contains(&version) {
         db.execute_batch(&format!("BEGIN; {PLAN} PRAGMA user_version=5; COMMIT;"))?;
     }
+    if (1..=5).contains(&version) {
+        db.execute_batch(&format!("BEGIN; {} PRAGMA user_version=6; COMMIT;", ai::SCHEMA))?;
+    }
     foods::load_if_empty(&mut db)?;
+    ai::seed_aliases(&mut db)?;
     Ok(AppState(Arc::new(Inner {
         db: Mutex::new(db),
         photos,
@@ -162,6 +175,9 @@ pub fn open(cfg: &Config) -> Result<AppState, Box<dyn std::error::Error>> {
         vapid: push::Vapid::load_or_create(&cfg.data_dir.join("vapid.key"))?,
         pushed: Mutex::new(HashMap::new()),
         reminded: Mutex::new(Default::default()),
+        events: tokio::sync::broadcast::channel(16).0,
+        jobs: tokio::sync::Notify::new(),
+        worker_token: ai::load_or_create_token(&cfg.data_dir.join("worker.token"))?,
     })))
 }
 
@@ -216,6 +232,11 @@ pub fn set_password(state: &AppState, name: &str, password: &str) -> Result<(), 
     Ok(())
 }
 
+/// The secret to give the laptop worker (`calmate worker`).
+pub fn worker_token(state: &AppState) -> &str {
+    &state.0.worker_token
+}
+
 /// Every user as (login id, nickname, friends' login ids), ordered by login id.
 pub fn users(state: &AppState) -> Result<Vec<(String, String, Vec<String>)>, Box<dyn std::error::Error>> {
     let db = state.db();
@@ -247,6 +268,7 @@ pub fn router(state: AppState) -> Router {
     let web = state.0.web_dir.clone();
     let api = Router::new()
         .route("/health", get(|| async { "ok" }))
+        .route("/events", get(events::stream))
         .route("/signup", post(auth::signup))
         .route("/login", post(auth::login))
         .route("/logout", post(auth::logout))
@@ -273,6 +295,9 @@ pub fn router(state: AppState) -> Router {
         .route("/push/key", get(push::key))
         .route("/push/subscribe", post(push::subscribe))
         .route("/push/unsubscribe", post(push::unsubscribe))
+        .route("/worker/next", get(ai::next))
+        .route("/worker/photo/{id}", get(ai::photo))
+        .route("/worker/result", post(ai::result))
         .fallback(|| async { ApiError::NotFound })
         .with_state(state);
     Router::new()

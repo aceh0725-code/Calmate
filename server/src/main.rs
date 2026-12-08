@@ -5,6 +5,9 @@ const USAGE: &str = "usage:
   calmate adduser <id> <kcal_goal>   (password is read from stdin; people can also sign up in the app)
   calmate passwd <id>                (resets a forgotten password, read from stdin)
   calmate users                      (lists login ids, nicknames and friends)
+  calmate worker-token               (prints the secret the AI worker needs)
+  calmate worker                     (laptop AI worker; env: CALMATE_SERVER, CALMATE_WORKER_TOKEN,
+                                      CALMATE_LLAMA=llama-server, CALMATE_MODEL, CALMATE_MMPROJ, CALMATE_THREADS=8)
   calmate version";
 
 fn config() -> calmate::Config {
@@ -36,6 +39,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 println!("{name}\t{nick}\t{}", if friends.is_empty() { "-".into() } else { friends.join(", ") });
             }
             Ok(())
+        }
+        ["worker-token"] => {
+            println!("{}", calmate::worker_token(&calmate::open(&config())?));
+            Ok(())
+        }
+        ["worker"] => {
+            let need = |k: &str| std::env::var(k).map_err(|_| format!("{k} is not set"));
+            let or = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.to_string());
+            calmate::worker::run(calmate::worker::Config {
+                server: need("CALMATE_SERVER")?,
+                token: need("CALMATE_WORKER_TOKEN")?,
+                llama: or("CALMATE_LLAMA", "llama-server"),
+                model: need("CALMATE_MODEL")?,
+                mmproj: need("CALMATE_MMPROJ")?,
+                threads: or("CALMATE_THREADS", "8"),
+            })
         }
         ["version"] => {
             println!("calmate {}", env!("CARGO_PKG_VERSION"));

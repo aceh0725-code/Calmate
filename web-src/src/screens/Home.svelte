@@ -119,7 +119,7 @@
 {#snippet cardBody(m: Meal)}
   <div class="pic"><Sticker meal={m} />{#if m.note}<div class="memo pen">{m.note}</div>{/if}</div>
   <div class="name pen" class:dim={!nameOf(m)}>{nameOf(m) || mealLabel(m.meal_type)}</div>
-  <div class="kcal">{m.items.length ? `${kcalOf(m)} kcal` : t('notEntered')}</div>
+  <div class="kcal">{m.items.length ? `${kcalOf(m)} kcal` : t('notEntered')}{#if m.status === 'review'}<em class="ai">AI</em>{/if}</div>
 {/snippet}
 
 {#snippet tool(cls: keyof typeof TOOL_ICONS, label: string, onclick: () => void, on = false)}
@@ -242,6 +242,7 @@
   .pic { position: relative; height: 128px; width: 100%; display: grid; place-items: center; }
   .card .name { font-size: 22px; line-height: 1.1; margin-top: 6px; color: var(--brown); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card .kcal { font-size: 12px; color: var(--gray); }
+  .card .ai { margin-left: 4px; padding: 0 5px; border-radius: 6px; font-style: normal; font-size: 10px; background: var(--green-soft); color: #3c7a1d; }
   .card.local { opacity: .7; }
   .card.fly { animation: flyIn .8s cubic-bezier(.25,1.2,.45,1) both; z-index: 2; }
   .card.fly .pic { animation: flySpin .8s ease-out both; }

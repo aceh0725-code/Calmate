@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use crate::auth::User;
 use crate::push::{self, Note};
-use crate::{ApiError, AppState, check_access, cutout, friends, now};
+use crate::{ApiError, AppState, ai, check_access, cutout, events, friends, now};
 
 const MEAL_TYPES: [&str; 4] = ["breakfast", "lunch", "dinner", "snack"];
 
@@ -103,6 +103,7 @@ pub(crate) async fn create(State(st): State<AppState>, User(uid): User, mut mp: 
         }
         None => cut_on_nas(st.clone(), id, photo),
     }
+    ai::wake_after_settle(&st);
     meal_changed(&st, uid, owner);
     Ok((StatusCode::CREATED, Json(json!({ "id": id, "day": day, "meal_type": meal_type, "status": "pending" }))))
 }
@@ -135,6 +136,8 @@ struct Item {
     fiber: Option<f64>,
     sugar: Option<f64>,
     sodium: Option<f64>,
+    /// The AI's name for this line, sent back unchanged so a correction can be learned.
+    ai_name: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -156,8 +159,9 @@ fn can_touch(db: &rusqlite::Connection, id: i64, uid: i64) -> Result<i64, ApiErr
     Ok(owner)
 }
 
-/// Tells the owner when a friend changed their diary.
+/// Updates open apps, and tells the owner when a friend changed their diary.
 fn meal_changed(st: &AppState, by: i64, owner: i64) {
+    events::changed(st, owner);
     if by == owner {
         return;
     }
@@ -198,12 +202,17 @@ pub(crate) async fn update(
     }
     if let Some(items) = &p.items {
         tx.execute("DELETE FROM meal_items WHERE meal_id = ?1", [id])?;
+        // The user has taken over: the AI won't fill this meal, even if emptied.
+        tx.execute("UPDATE meals SET ai_tries = ?1 WHERE id = ?2", (ai::TRIES, id))?;
         let mut ins = tx.prepare(
-            "INSERT INTO meal_items(meal_id, food_id, label, grams, kcal, carb, protein, fat, fiber, sugar, sodium)
-             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            "INSERT INTO meal_items(meal_id, food_id, label, grams, kcal, carb, protein, fat, fiber, sugar, sodium, ai_name)
+             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         )?;
         for i in items {
-            ins.execute(rusqlite::params![id, i.food_id, &i.label, i.grams, i.kcal, i.carb, i.protein, i.fat, i.fiber, i.sugar, i.sodium])?;
+            ins.execute(rusqlite::params![id, i.food_id, &i.label, i.grams, i.kcal, i.carb, i.protein, i.fat, i.fiber, i.sugar, i.sodium, i.ai_name])?;
+            if let (Some(name), Some(food)) = (&i.ai_name, i.food_id) {
+                ai::learn(&tx, name, food)?;
+            }
         }
     }
     tx.commit()?;
@@ -246,8 +255,8 @@ pub(crate) async fn copy(State(st): State<AppState>, User(uid): User, Path(id): 
         )?;
         let new_id = tx.last_insert_rowid();
         tx.execute(
-            "INSERT INTO meal_items(meal_id, food_id, label, grams, kcal, carb, protein, fat, source, fiber, sugar, sodium)
-             SELECT ?1, food_id, label, grams, kcal, carb, protein, fat, source, fiber, sugar, sodium FROM meal_items WHERE meal_id = ?2 ORDER BY id",
+            "INSERT INTO meal_items(meal_id, food_id, label, grams, kcal, carb, protein, fat, source, fiber, sugar, sodium, ai_name)
+             SELECT ?1, food_id, label, grams, kcal, carb, protein, fat, source, fiber, sugar, sodium, ai_name FROM meal_items WHERE meal_id = ?2 ORDER BY id",
             (new_id, id),
         )?;
         let sticker: Option<String> = tx.query_row("SELECT sticker FROM meals WHERE id = ?1", [new_id], |r| r.get(0))?;
@@ -311,6 +320,7 @@ pub(crate) async fn react(State(st): State<AppState>, User(uid): User, Json(r): 
         )?;
         friends::nickname(&db, uid)?
     };
+    events::changed(&st, r.to);
     push::notify(&st, r.to, Note::Reaction { from: &nick, kind: &r.kind });
     Ok(StatusCode::CREATED)
 }
@@ -338,7 +348,7 @@ pub(crate) async fn day(
          FROM meals WHERE user_id = ?1 AND day = ?2 ORDER BY created_at, id",
     )?;
     let mut items_q = db.prepare(
-        "SELECT food_id, label, grams, kcal, carb, protein, fat, source, fiber, sugar, sodium FROM meal_items WHERE meal_id = ?1 ORDER BY id",
+        "SELECT food_id, label, grams, kcal, carb, protein, fat, source, fiber, sugar, sodium, ai_name FROM meal_items WHERE meal_id = ?1 ORDER BY id",
     )?;
     let mut total = 0.0;
     let mut meals = Vec::new();
@@ -366,7 +376,7 @@ pub(crate) async fn day(
                     "carb": r.get::<_, Option<f64>>(4)?, "protein": r.get::<_, Option<f64>>(5)?,
                     "fat": r.get::<_, Option<f64>>(6)?, "source": r.get::<_, String>(7)?,
                     "fiber": r.get::<_, Option<f64>>(8)?, "sugar": r.get::<_, Option<f64>>(9)?,
-                    "sodium": r.get::<_, Option<f64>>(10)?,
+                    "sodium": r.get::<_, Option<f64>>(10)?, "ai_name": r.get::<_, Option<String>>(11)?,
                 }))
             })?
             .collect::<Result<Vec<_>, _>>()?;

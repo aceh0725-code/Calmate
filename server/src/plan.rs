@@ -59,12 +59,19 @@ pub(crate) async fn add_exercise(State(st): State<AppState>, User(uid): User, Js
         "INSERT INTO exercises(user_id, day, kind, minutes, kcal, created_at) VALUES(?1, ?2, ?3, ?4, ?5, ?6)",
         (uid, &e.day, &e.kind, e.minutes, kcal, now()),
     )?;
-    Ok((StatusCode::CREATED, Json(json!({ "id": db.last_insert_rowid(), "kcal": kcal }))))
+    let id = db.last_insert_rowid();
+    drop(db);
+    crate::events::changed(&st, uid);
+    Ok((StatusCode::CREATED, Json(json!({ "id": id, "kcal": kcal }))))
 }
 
 pub(crate) async fn drop_exercise(State(st): State<AppState>, User(uid): User, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {
     let n = st.db().execute("DELETE FROM exercises WHERE id = ?1 AND user_id = ?2", (id, uid))?;
-    if n == 0 { Err(ApiError::NotFound) } else { Ok(StatusCode::NO_CONTENT) }
+    if n == 0 {
+        return Err(ApiError::NotFound);
+    }
+    crate::events::changed(&st, uid);
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]

@@ -17,13 +17,13 @@
   type Box = 'kcal' | 'carb' | 'protein' | 'fat';
   type Extra = Pick<Item, 'fiber' | 'sugar' | 'sodium'>;
   /** One editable line: the boxes hold text (empty = unknown). */
-  type Row = { key: number; label: string; food_id: number | null; grams: number; extra: Extra } & Record<Box, string | number>;
+  type Row = { key: number; label: string; food_id: number | null; grams: number; extra: Extra; ai_name: string | null } & Record<Box, string | number>;
   const BOXES: Box[] = ['kcal', 'carb', 'protein', 'fat'];
   const str = (v: number | null | undefined) => (v == null ? '' : v);
   /** Nutrients the sheet has no box for; they stay with the food. */
   const extra = (i: Partial<Extra>): Extra => ({ fiber: i.fiber ?? null, sugar: i.sugar ?? null, sodium: i.sodium ?? null });
   const row = (i: Partial<Item> = {}): Row => ({ key: n++, label: i.label ?? '', kcal: str(i.kcal), carb: str(i.carb), protein: str(i.protein), fat: str(i.fat),
-    food_id: i.food_id ?? null, grams: i.grams ?? 0, extra: extra(i) });
+    food_id: i.food_id ?? null, grams: i.grams ?? 0, extra: extra(i), ai_name: i.ai_name ?? null });
   let rows = $state((m.items.length ? m.items : [{}]).map(row));
 
   // A pick fills one serving; typing over the name drops the link to the DB food.
@@ -38,7 +38,7 @@
   async function submit(e: SubmitEvent) {
     e.preventDefault();
     const items = rows
-      .map((r) => ({ label: r.label.trim(), grams: +r.grams || 0, food_id: r.food_id || null, kcal: num(r.kcal) ?? 0, carb: num(r.carb), protein: num(r.protein), fat: num(r.fat), ...r.extra }))
+      .map((r) => ({ label: r.label.trim(), grams: +r.grams || 0, food_id: r.food_id || null, kcal: num(r.kcal) ?? 0, carb: num(r.carb), protein: num(r.protein), fat: num(r.fat), ...r.extra, ai_name: r.ai_name }))
       .filter((i) => i.label);
     try {
       await api(`/meals/${m.id}`, { method: 'PATCH', json: { items, note: note.trim(), meal_type: type, status: items.length ? 'confirmed' : 'pending' } });

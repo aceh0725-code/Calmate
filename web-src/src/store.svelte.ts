@@ -119,7 +119,29 @@ export async function start() {
     await refreshLocal();
     sync();
     syncPush();
+    live(true);
   }
+}
+
+let events: EventSource | null = null;
+/**
+ * Live updates (SSE) while the app is in front: the server names whose diary
+ * changed (a friend's edit, the AI's answer) and the shown day reloads.
+ */
+export function live(on: boolean) {
+  if (!on || !S.me) {
+    events?.close();
+    events = null;
+    return;
+  }
+  if (events) return;
+  events = new EventSource('/api/events');
+  events.onmessage = (e) => {
+    if (!S.me) return live(false);
+    const uid = +e.data;
+    if (!uid) return void refresh(); // the server dropped some: reload everything shown
+    if (days.has(`${uid}:${S.day}`)) loadDay(uid, S.day, true);
+  };
 }
 
 /** Pull what friends may have changed: requests, goals, both diaries. */

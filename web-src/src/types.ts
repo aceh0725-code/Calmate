@@ -38,6 +38,8 @@ export interface Item extends Nutrients {
   label: string;
   grams: number;
   source?: string;
+  /** The AI's dish name; sent back on edit so the server learns corrections. */
+  ai_name?: string | null;
 }
 
 export interface Board { x: number; y: number; rot: number; scale: number }

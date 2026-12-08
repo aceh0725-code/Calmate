@@ -4,6 +4,7 @@ import { stickerUrl, photoUrl } from '../api.js';
 import { S, dayData, loadDay, render } from '../store.js';
 import { h, img, icon, weekStrip, kcalOf, nameOf, mealLabel, macro } from '../ui.js';
 import { goalSheet, menuSheet } from './sheets.js';
+import { t } from '../i18n.js';
 
 export function homeScreen() {
   const uid = S.me.id;
@@ -18,21 +19,21 @@ export function homeScreen() {
   return h('main', { class: 'home' },
     h('header', { class: 'top' },
       h('div', { class: 'logo' }, 'calmate'),
-      h('button', { class: 'ibtn', 'aria-label': '메뉴', onclick: menuSheet, html: icon.user })),
+      h('button', { class: 'ibtn', 'aria-label': t('menu'), onclick: menuSheet, html: icon.user })),
     weekStrip(S.day, S.today, (k) => { S.day = k; render(); }),
     h('section', { class: 'book' },
-      h('button', { class: 'book-label', onclick: goalSheet }, '칼로리(kcal)', h('i', { html: icon.chevron })),
+      h('button', { class: 'book-label', onclick: goalSheet }, t('kcalLabel'), h('i', { html: icon.chevron })),
       h('div', { class: `book-total pen${over ? ' over' : ''}` }, h('b', null, total), h('span', null, `/${goal}`)),
       h('div', { class: 'book-macros' },
-        [['carb', '탄수'], ['protein', '단백'], ['fat', '지방']].map(([k, l]) =>
-          h('span', null, l, ' ', h('b', null, meals.reduce((t, m) => t + macro(m, k), 0)), 'g'))),
+        ['carb', 'protein', 'fat'].map((k) =>
+          h('span', null, t(k), ' ', h('b', null, meals.reduce((t, m) => t + macro(m, k), 0)), 'g'))),
       meals.length || local.length
         ? h('div', { class: 'grid' }, local.map(localCard), meals.map(card))
-        : h('div', { class: 'empty pen' }, h('div', { class: 'empty-plate' }), '아직 먹은 게 없어요', h('small', null, '아래 + 를 눌러 첫 끼를 찍어 보세요'))),
+        : h('div', { class: 'empty pen' }, h('div', { class: 'empty-plate' }), t('empty'), h('small', null, t('emptyHint')))),
     h('nav', { class: 'bar' },
-      h('a', { class: 'ibtn on', href: '#/', 'aria-label': '나의 기록', html: icon.note }),
-      h('a', { class: 'plus', href: '#/capture', 'aria-label': '기록하기', html: icon.plus }),
-      h('a', { class: 'ibtn', href: '#/friend', 'aria-label': '친구', html: icon.friends })));
+      h('a', { class: 'ibtn on', href: '#/', 'aria-label': t('nav.mine'), html: icon.note }),
+      h('a', { class: 'plus', href: '#/capture', 'aria-label': t('nav.add'), html: icon.plus }),
+      h('a', { class: 'ibtn', href: '#/friend', 'aria-label': t('nav.friend'), html: icon.friends })));
 }
 
 /** The sticker, or while it's still being cut out, the photo in a white frame. */
@@ -47,12 +48,12 @@ function card(m) {
   return h('a', { class: 'card', href: `#/meal/${m.id}` },
     h('div', { class: 'pic' }, stickerOf(m), m.note && h('div', { class: 'memo pen' }, m.note)),
     h('div', { class: `name pen${name ? '' : ' dim'}` }, name || mealLabel(m.meal_type)),
-    h('div', { class: 'kcal' }, m.items.length ? `${kcalOf(m)} kcal` : '입력 전'));
+    h('div', { class: 'kcal' }, m.items.length ? `${kcalOf(m)} kcal` : t('notEntered')));
 }
 
 function localCard(m) {
   return h('div', { class: 'card local' },
     h('div', { class: 'pic' }, m.stickerUrl ? img(m.stickerUrl, 'st') : h('div', { class: 'ph' }, img(m.photoUrl))),
     h('div', { class: 'name pen' }, nameOf(m) || mealLabel(m.meal_type)),
-    h('div', { class: 'kcal' }, '올리는 중…'));
+    h('div', { class: 'kcal' }, t('uploading')));
 }

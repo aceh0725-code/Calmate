@@ -1,6 +1,7 @@
 import { api } from '../api.js';
 import { S, render, reloadMe } from '../store.js';
 import { h, sheet, toast } from '../ui.js';
+import { t, lang, setLang, LANGS } from '../i18n.js';
 
 /** CalJimi-style: set my goal and my friend's goal in one place. */
 export function goalSheet() {
@@ -18,22 +19,23 @@ export function goalSheet() {
         render();
         close();
       } catch {
-        toast('1~10000 사이로 입력해 주세요');
+        toast(t('goalRange'));
       }
     },
   },
-  h('h3', null, '하루 목표 칼로리'),
-  h('p', { class: 'hint' }, '친구 목표도 같이 정할 수 있어요'),
-  h('label', null, h('span', null, S.me.name, ' (나)'), mine, 'kcal'),
+  h('h3', null, t('goalTitle')),
+  h('p', { class: 'hint' }, t('goalHint')),
+  h('label', null, h('span', null, S.me.name, t('meSuffix')), mine, 'kcal'),
   theirs && h('label', null, h('span', null, S.me.friend.name), theirs, 'kcal'),
-  h('button', { class: 'pill' }, '저장')));
+  h('button', { class: 'pill' }, t('save'))));
 }
 
 export function menuSheet() {
   return sheet((close) => h('div', { class: 'form' },
     h('h3', null, S.me.name),
-    h('p', { class: 'hint' }, S.me.friend ? `${S.me.friend.name} 님과 함께해요` : '아직 묶인 친구가 없어요'),
-    h('button', { class: 'row', onclick: () => { close(); goalSheet(); } }, '목표 칼로리 설정'),
+    h('p', { class: 'hint' }, S.me.friend ? t('withFriend', { name: S.me.friend.name }) : t('noFriend')),
+    h('button', { class: 'row', onclick: () => { close(); goalSheet(); } }, t('goalMenu')),
+    langSwitch(close),
     h('button', {
       class: 'row danger',
       onclick: async () => {
@@ -41,5 +43,11 @@ export function menuSheet() {
         location.hash = '#/';
         location.reload();
       },
-    }, '로그아웃')));
+    }, t('logout'))));
+}
+
+/** 한국어 · 中文 toggle; re-renders the app in place. */
+export function langSwitch(after) {
+  return h('div', { class: 'lang' }, LANGS.map(([k, label]) =>
+    h('button', { type: 'button', class: k === lang ? 'on' : '', onclick: () => { setLang(k); after?.(); render(); } }, label)));
 }

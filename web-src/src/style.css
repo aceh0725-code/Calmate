@@ -234,3 +234,13 @@ textarea { resize: none; }
 @keyframes shine { from { background-position: 150% 0; } to { background-position: -100% 0; } }
 @keyframes breathe { 50% { transform: scale(.97); opacity: .6; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* language toggle (menu + login) */
+.lang { display: flex; justify-content: center; gap: 6px; padding: 10px 0; }
+.lang button { padding: 6px 14px; border-radius: 999px; background: #fff; box-shadow: inset 0 0 0 1.5px var(--line); color: #8a7f75; font-weight: 600; font-size: 13px; }
+.lang button.on { background: var(--ink); color: #fff; box-shadow: none; }
+
+/* Chinese: the handwriting font has no Han characters, so they fall back to a
+   Chinese system font (not a Korean one, whose Han glyphs look different). */
+html:lang(zh) body { font-family: -apple-system, 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif; }
+html:lang(zh) .pen, html:lang(zh) .logo { font-family: 'Calmate Pen', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif; }

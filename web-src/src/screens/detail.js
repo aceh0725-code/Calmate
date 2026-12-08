@@ -2,7 +2,8 @@
 // dashed ring, handwritten name, kcal, nutrient grid, the memo as a paper note.
 import { api } from '../api.js';
 import { S, findMeal, loadDay, render } from '../store.js';
-import { h, icon, sheet, toast, kcalOf, nameOf, mealLabel, macro, MEAL_TYPES } from '../ui.js';
+import { h, icon, sheet, toast, kcalOf, nameOf, mealLabel, macro, MEAL_KINDS } from '../ui.js';
+import { t } from '../i18n.js';
 import { stickerOf } from './home.js';
 
 const tints = new Map();
@@ -31,28 +32,28 @@ export function detailScreen(id) {
     // Opened directly: load today's days for both of us and look again.
     loadDay(S.me.id, S.day);
     if (S.me.friend) loadDay(S.me.friend.id, S.day);
-    return h('main', { class: 'detail' }, h('p', { class: 'pen center' }, '불러오는 중…'));
+    return h('main', { class: 'detail' }, h('p', { class: 'pen center' }, t('loading')));
   }
   const { meal: m, uid, day } = found;
   const st = stickerOf(m);
   const bg = tint(id, st.tagName === 'IMG' ? st : st.querySelector('img'));
-  const whose = uid === S.me.id ? '' : `${S.me.friend?.name ?? '친구'}의 `;
+  const whose = uid === S.me.id ? '' : t('whose', { name: S.me.friend?.name });
   const name = nameOf(m);
   const num = (k, unit = 'g') => `${macro(m, k)}${unit}`;
 
   return h('main', { class: 'detail', style: bg ? `--tint:${bg}` : '' },
     h('header', { class: 'top' },
-      h('button', { class: 'ibtn', 'aria-label': '뒤로', onclick: () => history.back(), html: icon.back }),
+      h('button', { class: 'ibtn', 'aria-label': t('back'), onclick: () => history.back(), html: icon.back }),
       h('span', { class: 'top-title' }, `${whose}${mealLabel(m.meal_type)}`),
-      h('button', { class: 'ibtn', 'aria-label': '더보기', onclick: () => moreSheet(m, uid, day), html: icon.more })),
+      h('button', { class: 'ibtn', 'aria-label': t('more'), onclick: () => moreSheet(m, uid, day), html: icon.more })),
     h('div', { class: 'ring' }, st),
-    h('h1', { class: `pen dname${name ? '' : ' dim'}` }, name || '이름을 적어 주세요'),
+    h('h1', { class: `pen dname${name ? '' : ' dim'}` }, name || t('noName')),
     h('div', { class: 'dkcal pen' }, `${kcalOf(m)} kcal`),
     h('div', { class: 'nutri' },
-      [['탄수', num('carb')], ['단백', num('protein')], ['지방', num('fat')]].map(([l, v]) =>
+      [[t('carb'), num('carb')], [t('protein'), num('protein')], [t('fat'), num('fat')]].map(([l, v]) =>
         h('div', null, h('small', null, l), h('b', { class: 'pen' }, v)))),
     m.note && h('div', { class: 'memo big pen' }, m.note),
-    h('button', { class: 'pill edit', onclick: () => editSheet(m, uid, day) }, h('i', { html: icon.edit }), '고치기'));
+    h('button', { class: 'pill edit', onclick: () => editSheet(m, uid, day) }, h('i', { html: icon.edit }), t('edit')));
 }
 
 function moreSheet(m, uid, day) {
@@ -60,28 +61,28 @@ function moreSheet(m, uid, day) {
     h('button', {
       class: 'row danger',
       onclick: async () => {
-        if (!confirm('이 식사를 지울까요? 되돌릴 수 없어요.')) return;
+        if (!confirm(t('delConfirm'))) return;
         await api(`/meals/${m.id}`, { method: 'DELETE' });
         close();
         await loadDay(uid, day, true);
         history.back();
       },
-    }, '삭제')));
+    }, t('delete'))));
 }
 
 function editSheet(m, uid, day) {
   let type = m.meal_type;
   const rows = h('div', { class: 'items' });
   const addRow = (i = {}) => rows.append(h('div', { class: 'item' },
-    h('input', { class: 'label', placeholder: '음식 이름', value: i.label ?? '' }),
+    h('input', { class: 'label', placeholder: t('foodName'), value: i.label ?? '' }),
     h('input', { class: 'kc', type: 'number', inputmode: 'decimal', placeholder: 'kcal', value: i.kcal ?? '' }),
     ...['carb', 'protein', 'fat'].map((k, n) =>
-      h('input', { class: k, type: 'number', inputmode: 'decimal', placeholder: ['탄', '단', '지'][n], value: i[k] ?? '' })),
+      h('input', { class: k, type: 'number', inputmode: 'decimal', placeholder: t(['carb1', 'protein1', 'fat1'][n]), value: i[k] ?? '' })),
     h('button', { type: 'button', class: 'x', onclick: (e) => e.currentTarget.parentElement.remove(), html: icon.close })));
   (m.items.length ? m.items : [{}]).forEach(addRow);
-  const chips = h('div', { class: 'chips' }, MEAL_TYPES.map(([k, l]) =>
-    h('button', { type: 'button', class: k === type ? 'on' : '', onclick: (e) => { type = k; [...chips.children].forEach((c) => c.classList.toggle('on', c === e.currentTarget)); } }, l)));
-  const note = h('textarea', { rows: 2, maxlength: 120, placeholder: '한 줄 메모' });
+  const chips = h('div', { class: 'chips' }, MEAL_KINDS.map((k) =>
+    h('button', { type: 'button', class: k === type ? 'on' : '', onclick: (e) => { type = k; [...chips.children].forEach((c) => c.classList.toggle('on', c === e.currentTarget)); } }, mealLabel(k))));
+  const note = h('textarea', { rows: 2, maxlength: 120, placeholder: t('note') });
   note.value = m.note;
   const val = (el, k) => (el.querySelector('.' + k).value === '' ? null : +el.querySelector('.' + k).value);
 
@@ -97,13 +98,13 @@ function editSheet(m, uid, day) {
         close();
         await loadDay(uid, day, true);
       } catch {
-        toast('저장하지 못했어요');
+        toast(t('saveFail'));
       }
     },
   },
-  h('h3', null, '음식 고치기'),
+  h('h3', null, t('editTitle')),
   chips, rows,
-  h('button', { type: 'button', class: 'ghost', onclick: () => addRow() }, '+ 음식 추가'),
+  h('button', { type: 'button', class: 'ghost', onclick: () => addRow() }, t('addFood')),
   note,
-  h('button', { class: 'pill' }, '저장')));
+  h('button', { class: 'pill' }, t('save'))));
 }

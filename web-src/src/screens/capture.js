@@ -3,7 +3,8 @@
 // can't, the photo goes up alone and the server cuts it out.
 import * as outbox from '../outbox.js';
 import { S, refreshLocal, sync, render } from '../store.js';
-import { h, icon, toast, MEAL_TYPES, mealTypeNow } from '../ui.js';
+import { h, icon, toast, MEAL_KINDS, mealLabel, mealTypeNow } from '../ui.js';
+import { t } from '../i18n.js';
 
 let cap = null; // { el, stream, forFriend }
 
@@ -21,12 +22,12 @@ export function captureScreen(forFriend) {
   const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: () => file.files[0] && fromFile(file.files[0]) });
   const stage = h('div', { class: 'stage' }, video, h('div', { class: 'frame' }));
   const el = h('main', { class: 'capture' },
-    h('div', { class: 'cap-top' }, forFriend ? `${S.me.friend?.name ?? '친구'}의 식사 기록` : '찍으면 스티커가 돼요'),
+    h('div', { class: 'cap-top' }, forFriend ? t('cap.forFriend', { name: S.me.friend?.name }) : t('cap.title')),
     stage,
     h('div', { class: 'cap-bar' },
-      h('button', { class: 'ibtn', 'aria-label': '닫기', onclick: close, html: icon.close }),
-      h('button', { class: 'shutter', 'aria-label': '찍기', onclick: shoot }),
-      h('button', { class: 'ibtn', 'aria-label': '앨범', onclick: () => file.click(), html: icon.album }),
+      h('button', { class: 'ibtn', 'aria-label': t('close'), onclick: close, html: icon.close }),
+      h('button', { class: 'shutter', 'aria-label': t('shoot'), onclick: shoot }),
+      h('button', { class: 'ibtn', 'aria-label': t('album'), onclick: () => file.click(), html: icon.album }),
       file));
   cap = { el, stage, video, forFriend };
 
@@ -36,7 +37,7 @@ export function captureScreen(forFriend) {
       cap.stream = s;
       video.srcObject = s;
     })
-    .catch(() => stage.append(h('p', { class: 'nocam pen' }, '카메라를 쓸 수 없어요', h('br'), '오른쪽 아래 앨범에서 골라 주세요')));
+    .catch(() => stage.append(h('p', { class: 'nocam pen' }, t('cap.nocam'), h('br'), t('cap.nocamHint'))));
   return el;
 }
 
@@ -51,7 +52,7 @@ async function shrink(source, w, hgt) {
 
 async function shoot() {
   const v = cap?.video;
-  if (!v?.videoWidth) return toast('카메라가 아직 준비 중이에요');
+  if (!v?.videoWidth) return toast(t('cap.notReady'));
   const shot = await shrink(v, v.videoWidth, v.videoHeight);
   review(shot);
 }
@@ -61,7 +62,7 @@ async function fromFile(f) {
     const bm = await createImageBitmap(f, { imageOrientation: 'from-image' });
     review(await shrink(bm, bm.width, bm.height));
   } catch {
-    toast('이 사진은 열 수 없어요');
+    toast(t('cap.badPhoto'));
   }
 }
 
@@ -70,17 +71,17 @@ async function review({ blob, bitmap }) {
   me.stream?.getTracks().forEach((t) => t.stop());
   const photoUrl = URL.createObjectURL(blob);
   const stage = me.stage;
-  stage.replaceChildren(h('img', { class: 'shot', src: photoUrl }), h('div', { class: 'frame cutting' }), h('div', { class: 'cut-msg pen' }, '스티커로 오리는 중…'));
+  stage.replaceChildren(h('img', { class: 'shot', src: photoUrl }), h('div', { class: 'frame cutting' }), h('div', { class: 'cut-msg pen' }, t('cap.cutting')));
 
   // Form for the meal, like nosh's quick note.
   let type = mealTypeNow();
-  const chips = h('div', { class: 'chips' }, MEAL_TYPES.map(([k, l]) =>
-    h('button', { type: 'button', class: k === type ? 'on' : '', onclick: (e) => { type = k; [...chips.children].forEach((c) => c.classList.toggle('on', c === e.currentTarget)); } }, l)));
-  const name = h('input', { placeholder: '무엇을 먹었나요? (예: 김치찌개)', maxlength: 60 });
+  const chips = h('div', { class: 'chips' }, MEAL_KINDS.map((k) =>
+    h('button', { type: 'button', class: k === type ? 'on' : '', onclick: (e) => { type = k; [...chips.children].forEach((c) => c.classList.toggle('on', c === e.currentTarget)); } }, mealLabel(k))));
+  const name = h('input', { placeholder: t('cap.name'), maxlength: 60 });
   const kcal = h('input', { placeholder: 'kcal', type: 'number', inputmode: 'numeric', min: 0 });
-  const note = h('textarea', { placeholder: '한 줄 메모 (스티커 옆에 붙어요)', rows: 2, maxlength: 120 });
+  const note = h('textarea', { placeholder: t('cap.note'), rows: 2, maxlength: 120 });
   let sticker = null;
-  const save = h('button', { class: 'pill', disabled: true }, '오리는 중…');
+  const save = h('button', { class: 'pill', disabled: true }, t('cap.cuttingBtn'));
   save.onclick = async () => {
     save.disabled = true;
     const items = name.value.trim() ? [{ label: name.value.trim(), grams: 0, kcal: +kcal.value || 0 }] : [];
@@ -100,7 +101,7 @@ async function review({ blob, bitmap }) {
     sync();
   };
   me.el.querySelector('.cap-bar').replaceWith(h('div', { class: 'cap-form' }, chips, name, kcal, note,
-    h('div', { class: 'cap-actions' }, h('button', { class: 'ghost', onclick: () => { stopCapture(); render(); } }, '다시 찍기'), save)));
+    h('div', { class: 'cap-actions' }, h('button', { class: 'ghost', onclick: () => { stopCapture(); render(); } }, t('cap.retake')), save)));
 
   try {
     const { makeSticker } = await import('../cutout.js'); // ~15MB WASM, loaded only here
@@ -111,9 +112,9 @@ async function review({ blob, bitmap }) {
     stage.replaceChildren(h('img', { class: 'shot blur', src: photoUrl }), h('img', { class: 'sticker-pop', src: url }));
   } catch (e) {
     console.warn('on-device cutout failed, the server will do it', e);
-    stage.querySelector('.cut-msg').textContent = '서버에서 오릴게요';
+    stage.querySelector('.cut-msg').textContent = t('cap.server');
     stage.querySelector('.frame').classList.remove('cutting');
   }
   save.disabled = false;
-  save.textContent = '붙이기';
+  save.textContent = t('cap.stick');
 }

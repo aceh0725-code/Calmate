@@ -1,3 +1,5 @@
+import { t } from './i18n.js';
+
 // Tiny DOM helpers and hand-drawn icons. No framework: screens rebuild their
 // small trees; images are reused through `img()` so they never flicker.
 
@@ -51,14 +53,15 @@ export const icon = {
 
 // Reaction badges: own drawings, colours in the spirit of CalJimi's six.
 export const REACTIONS = [
-  { kind: 'cheer', label: '잘했어', color: '#ffd84d', d: '<path d="M7 11v8H4.5v-8zM7 11l3.5-6.5c1.6 0 2.4 1 2 2.6L12 10h5.2c1.2 0 2 1.1 1.7 2.2l-1.6 5.6c-.3 1-1.2 1.6-2.2 1.6H7"/>' },
-  { kind: 'brag', label: '메뉴 자랑', color: '#ffb36b', d: '<ellipse cx="12" cy="15" rx="8" ry="3.5"/><path d="M5 14c.5-4 3.4-6.5 7-6.5s6.5 2.5 7 6.5M12 7.5V5.5M17.5 4l1 1.5M6.5 4l-1 1.5"/>' },
-  { kind: 'hungry', label: '배고파', color: '#9fd8ff', d: '<path d="M8 3v7a2 2 0 01-4 0V3M6 10v11M17 3c-1.7 0-3 2-3 5s1.3 4 3 4v9"/>' },
-  { kind: 'date', label: '같이 먹자', color: '#ff9ec4', d: '<path d="M12 20s-7-4.4-7-9.5A3.8 3.8 0 0112 8a3.8 3.8 0 017 2.5C19 15.6 12 20 12 20z"/>' },
-  { kind: 'over', label: '초과 경고', color: '#ff7a6b', d: '<path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.2v.3"/>' },
-  { kind: 'poke', label: '콕 찌르기', color: '#b9e86a', d: '<path d="M9 12V5.5a1.5 1.5 0 013 0V11l5 1.2c1.4.4 2.2 1.7 1.9 3.1l-.8 3.7H10l-4-4.2c-.8-.9-.6-2.2.4-2.8.7-.4 1.6-.3 2.2.3z"/>' },
+  { kind: 'cheer', color: '#ffd84d', d: '<path d="M7 11v8H4.5v-8zM7 11l3.5-6.5c1.6 0 2.4 1 2 2.6L12 10h5.2c1.2 0 2 1.1 1.7 2.2l-1.6 5.6c-.3 1-1.2 1.6-2.2 1.6H7"/>' },
+  { kind: 'brag', color: '#ffb36b', d: '<ellipse cx="12" cy="15" rx="8" ry="3.5"/><path d="M5 14c.5-4 3.4-6.5 7-6.5s6.5 2.5 7 6.5M12 7.5V5.5M17.5 4l1 1.5M6.5 4l-1 1.5"/>' },
+  { kind: 'hungry', color: '#9fd8ff', d: '<path d="M8 3v7a2 2 0 01-4 0V3M6 10v11M17 3c-1.7 0-3 2-3 5s1.3 4 3 4v9"/>' },
+  { kind: 'date', color: '#ff9ec4', d: '<path d="M12 20s-7-4.4-7-9.5A3.8 3.8 0 0112 8a3.8 3.8 0 017 2.5C19 15.6 12 20 12 20z"/>' },
+  { kind: 'over', color: '#ff7a6b', d: '<path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.2v.3"/>' },
+  { kind: 'poke', color: '#b9e86a', d: '<path d="M9 12V5.5a1.5 1.5 0 013 0V11l5 1.2c1.4.4 2.2 1.7 1.9 3.1l-.8 3.7H10l-4-4.2c-.8-.9-.6-2.2.4-2.8.7-.4 1.6-.3 2.2.3z"/>' },
 ];
 export const reactionOf = (kind) => REACTIONS.find((r) => r.kind === kind);
+export const reactionLabel = (kind) => t('rx.' + kind);
 export const reactionIcon = (r) => h('span', { class: 'rx', style: `--c:${r.color}`, html: S(r.d) });
 
 let toastTimer;
@@ -86,7 +89,6 @@ export function sheet(build) {
   });
 }
 
-const DOW = ['일', '월', '화', '수', '목', '금', '토'];
 
 /** Week strip Mon..Sun around `day`; swipe or arrows change week. */
 export function weekStrip(day, today, onPick) {
@@ -101,7 +103,7 @@ export function weekStrip(day, today, onPick) {
       class: `wd${k === day ? ' sel' : ''}${k === today ? ' today' : ''}`,
       disabled: future,
       onclick: () => onPick(k),
-    }, h('small', null, DOW[x.getDay()]), h('b', null, x.getDate())));
+    }, h('small', null, t('dow')[x.getDay()]), h('b', null, x.getDate())));
   }
   const el = h('div', { class: 'week' }, cells);
   let sx = null;
@@ -123,8 +125,8 @@ export const fmtDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padS
 /** The user's day starts at 01:00 local time (decided 2026-12-08). */
 export const dayOf = (t = new Date()) => fmtDay(new Date(t.getTime() - 3600e3));
 
-export const MEAL_TYPES = [['breakfast', '아침'], ['lunch', '점심'], ['dinner', '저녁'], ['snack', '간식']];
-export const mealLabel = (t) => (MEAL_TYPES.find((m) => m[0] === t) || [, t])[1];
+export const MEAL_KINDS = ['breakfast', 'lunch', 'dinner', 'snack'];
+export const mealLabel = (k) => t('meal.' + k);
 export function mealTypeNow(t = new Date()) {
   const hr = t.getHours() + t.getMinutes() / 60;
   if (hr >= 4 && hr < 10.5) return 'breakfast';

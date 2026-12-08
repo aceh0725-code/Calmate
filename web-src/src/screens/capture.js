@@ -5,6 +5,7 @@ import * as outbox from '../outbox.js';
 import { S, refreshLocal, sync, render, friendOf } from '../store.js';
 import { h, icon, toast, MEAL_KINDS, mealLabel, mealTypeNow } from '../ui.js';
 import { t } from '../i18n.js';
+import { foodPick } from '../foodpick.js';
 
 let cap = null; // { el, stream, forFriend: friend's user id, 0 for my own diary }
 
@@ -79,12 +80,20 @@ async function review({ blob, bitmap }) {
     h('button', { type: 'button', class: k === type ? 'on' : '', onclick: (e) => { type = k; [...chips.children].forEach((c) => c.classList.toggle('on', c === e.currentTarget)); } }, mealLabel(k))));
   const name = h('input', { placeholder: t('cap.name'), maxlength: 60 });
   const kcal = h('input', { placeholder: 'kcal', type: 'number', inputmode: 'numeric', min: 0 });
+  let food = null; // picked from the nutrition DB
+  const nameBox = foodPick(name, (f) => { food = f; if (f) kcal.value = f.kcal; });
   const note = h('textarea', { placeholder: t('cap.note'), rows: 2, maxlength: 120 });
   let sticker = null;
   const save = h('button', { class: 'pill', disabled: true }, t('cap.cuttingBtn'));
   save.onclick = async () => {
     save.disabled = true;
     const items = name.value.trim() ? [{ label: name.value.trim(), grams: 0, kcal: +kcal.value || 0 }] : [];
+    if (food && items[0]) {
+      // A changed kcal means a bigger or smaller portion: scale the rest with it.
+      const k = food.kcal ? items[0].kcal / food.kcal : 1;
+      const of = (v) => v == null ? null : Math.round(v * k * 10) / 10;
+      Object.assign(items[0], { food_id: food.id, grams: of(food.amount), carb: of(food.carb), protein: of(food.protein), fat: of(food.fat) });
+    }
     await outbox.add({
       day: S.day > S.today ? S.today : S.day,
       meal_type: type,
@@ -100,7 +109,7 @@ async function review({ blob, bitmap }) {
     await refreshLocal();
     sync();
   };
-  me.el.querySelector('.cap-bar').replaceWith(h('div', { class: 'cap-form' }, chips, name, kcal, note,
+  me.el.querySelector('.cap-bar').replaceWith(h('div', { class: 'cap-form' }, chips, nameBox, kcal, note,
     h('div', { class: 'cap-actions' }, h('button', { class: 'ghost', onclick: () => { stopCapture(); render(); } }, t('cap.retake')), save)));
 
   try {

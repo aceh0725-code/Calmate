@@ -226,7 +226,7 @@ textarea { resize: none; }
 .danger { color: var(--red); }
 .items { display: flex; flex-direction: column; gap: 8px; }
 .item { display: grid; grid-template-columns: repeat(4, 1fr) 30px; gap: 6px; align-items: center; }
-.item .label { grid-column: 1 / 5; }
+.item .fpickw { grid-column: 1 / 5; }
 .item .x { grid-row: 1; grid-column: 5; color: var(--gray); }
 .item .kc { grid-column: 1; }
 .item .carb, .item .protein, .item .fat, .item .kc { padding: 10px 8px; }
@@ -291,3 +291,14 @@ a.empty { color: var(--brown); }
    glyphs look different); rare hanzi outside the pen subset fall back the same way. */
 html:lang(zh) body { font-family: -apple-system, 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif; }
 html:lang(zh) .pen, html:lang(zh) .logo { font-family: 'Calmate Pen', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif; }
+
+/* Food name suggestions (nutrition DB) */
+.fpickw { position: relative; }
+.fpickw > input { width: 100%; }
+.fsug { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30; margin: 0; padding: 4px 0; list-style: none; background: var(--card); border-radius: 14px; box-shadow: var(--shadow); max-height: 42dvh; overflow-y: auto; }
+.fsug li { display: flex; justify-content: space-between; gap: 10px; padding: 10px 14px; cursor: pointer; }
+.fsug li + li { border-top: 1px solid var(--line); }
+.fsug li:active { background: var(--green-soft); }
+.fsug span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fsug small { margin-left: 6px; color: var(--gray); }
+.fsug b { flex: none; font-weight: 500; color: var(--brown); font-size: .9em; }

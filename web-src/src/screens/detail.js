@@ -5,6 +5,7 @@ import { S, findMeal, loadDay, render, friendOf } from '../store.js';
 import { h, icon, sheet, toast, kcalOf, nameOf, mealLabel, macro, MEAL_KINDS } from '../ui.js';
 import { t } from '../i18n.js';
 import { stickerOf } from './home.js';
+import { foodPick } from '../foodpick.js';
 
 const tints = new Map();
 /** Soft pastel from the sticker's average colour (computed once per meal). */
@@ -73,12 +74,20 @@ function moreSheet(m, uid, day) {
 function editSheet(m, uid, day) {
   let type = m.meal_type;
   const rows = h('div', { class: 'items' });
-  const addRow = (i = {}) => rows.append(h('div', { class: 'item' },
-    h('input', { class: 'label', placeholder: t('foodName'), value: i.label ?? '' }),
-    h('input', { class: 'kc', type: 'number', inputmode: 'decimal', placeholder: 'kcal', value: i.kcal ?? '' }),
-    ...['carb', 'protein', 'fat'].map((k, n) =>
-      h('input', { class: k, type: 'number', inputmode: 'decimal', placeholder: t(['carb1', 'protein1', 'fat1'][n]), value: i[k] ?? '' })),
-    h('button', { type: 'button', class: 'x', onclick: (e) => e.currentTarget.parentElement.remove(), html: icon.close })));
+  const addRow = (i = {}) => {
+    const row = h('div', { class: 'item', 'data-food': i.food_id, 'data-grams': i.grams },
+      h('input', { class: 'kc', type: 'number', inputmode: 'decimal', step: 'any', placeholder: 'kcal', value: i.kcal ?? '' }),
+      ...['carb', 'protein', 'fat'].map((k, n) =>
+        h('input', { class: k, type: 'number', inputmode: 'decimal', step: 'any', placeholder: t(['carb1', 'protein1', 'fat1'][n]), value: i[k] ?? '' })),
+      h('button', { type: 'button', class: 'x', onclick: () => row.remove(), html: icon.close }));
+    // A pick fills one serving; typing over the name drops the link to the DB food.
+    row.prepend(foodPick(h('input', { class: 'label', placeholder: t('foodName'), value: i.label ?? '' }), (f) => {
+      row.dataset.food = f?.id ?? '';
+      row.dataset.grams = f?.amount ?? 0;
+      if (f) for (const k of ['kcal', 'carb', 'protein', 'fat']) row.querySelector(k === 'kcal' ? '.kc' : '.' + k).value = f[k] ?? '';
+    }));
+    rows.append(row);
+  };
   (m.items.length ? m.items : [{}]).forEach(addRow);
   const chips = h('div', { class: 'chips' }, MEAL_KINDS.map((k) =>
     h('button', { type: 'button', class: k === type ? 'on' : '', onclick: (e) => { type = k; [...chips.children].forEach((c) => c.classList.toggle('on', c === e.currentTarget)); } }, mealLabel(k))));
@@ -91,7 +100,7 @@ function editSheet(m, uid, day) {
     onsubmit: async (e) => {
       e.preventDefault();
       const items = [...rows.children]
-        .map((r) => ({ label: r.querySelector('.label').value.trim(), grams: 0, kcal: val(r, 'kc') ?? 0, carb: val(r, 'carb'), protein: val(r, 'protein'), fat: val(r, 'fat') }))
+        .map((r) => ({ label: r.querySelector('.label').value.trim(), grams: +r.dataset.grams || 0, food_id: +r.dataset.food || null, kcal: val(r, 'kc') ?? 0, carb: val(r, 'carb'), protein: val(r, 'protein'), fat: val(r, 'fat') }))
         .filter((i) => i.label);
       try {
         await api(`/meals/${m.id}`, { method: 'PATCH', json: { items, note: note.value.trim(), meal_type: type, status: items.length ? 'confirmed' : 'pending' } });

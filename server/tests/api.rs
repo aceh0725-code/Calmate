@@ -537,3 +537,36 @@ async fn nas_cuts_out_when_phone_could_not() {
     assert_eq!(mid[3], 255, "dish is opaque");
     assert!(mid[0] > 150 && mid[1] < 100, "dish keeps its colour: {mid:?}");
 }
+
+#[tokio::test]
+async fn food_search_fills_in_one_serving() {
+    let t = setup().await;
+    let me = login(&t.app, "mine", "pw-me-123").await;
+    let q = |s: &str| format!("/api/foods?q={}", s.bytes().map(|b| format!("%{b:02X}")).collect::<String>());
+
+    let (s, _, _) = send(&t.app, req("GET", &q("김치찌개"), None, None)).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+
+    let started = std::time::Instant::now();
+    let (s, b, _) = send(&t.app, req("GET", &q("김치찌개"), Some(&me), None)).await;
+    let took = started.elapsed();
+    assert_eq!(s, StatusCode::OK);
+    let foods = json_of(&b);
+    let first = &foods[0];
+    // Exact name first; home or restaurant food (measured, 61 kcal/100 g, 400 g serving).
+    assert_eq!(first["name"], "김치찌개");
+    assert!(first["maker"].is_null());
+    assert_eq!(first["amount"], 400.0);
+    assert_eq!(first["kcal"], 244.0);
+    assert!(foods.as_array().unwrap().len() <= 20);
+    eprintln!("food search took {took:?}");
+
+    // Every word must match the name or the maker.
+    let (_, b, _) = send(&t.app, req("GET", &q("파리바게뜨 감자빵"), Some(&me), None)).await;
+    let hits = json_of(&b);
+    assert!(!hits.as_array().unwrap().is_empty());
+    assert!(hits.as_array().unwrap().iter().all(|f| f["maker"] == "파리바게뜨" && f["name"].as_str().unwrap().contains("감자빵")));
+
+    let (_, b, _) = send(&t.app, req("GET", "/api/foods?q=%20", Some(&me), None)).await;
+    assert_eq!(json_of(&b), json!([]));
+}

@@ -1,5 +1,6 @@
 mod auth;
 mod cutout;
+mod foods;
 mod friends;
 mod meals;
 mod push;
@@ -104,10 +105,15 @@ pub fn open(cfg: &Config) -> Result<AppState, Box<dyn std::error::Error>> {
     db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;")?;
     let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     if version == 0 {
-        db.execute_batch(&format!("BEGIN; {SCHEMA} {FRIENDS} PRAGMA user_version=2; COMMIT;"))?;
-    } else if version == 1 {
+        db.execute_batch(&format!("BEGIN; {SCHEMA} {FRIENDS} {} PRAGMA user_version=3; COMMIT;", foods::SCHEMA))?;
+    }
+    if version == 1 {
         migrate_v1(&mut db)?;
     }
+    if (1..=2).contains(&version) {
+        db.execute_batch(&format!("BEGIN; {} PRAGMA user_version=3; COMMIT;", foods::SCHEMA))?;
+    }
+    foods::load_if_empty(&mut db)?;
     Ok(AppState(Arc::new(Inner {
         db: Mutex::new(db),
         photos,
@@ -212,6 +218,7 @@ pub fn router(state: AppState) -> Router {
         .route("/meals/{id}/sticker", get(meals::sticker))
         .route("/days/{day}", get(meals::day))
         .route("/reactions", post(meals::react))
+        .route("/foods", get(foods::search))
         .route("/friends/requests", post(friends::request))
         .route("/friends/requests/{id}", delete(friends::drop_request))
         .route("/friends/requests/{id}/accept", post(friends::accept))

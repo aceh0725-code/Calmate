@@ -5,6 +5,7 @@ import { render } from '../store.js';
 import { h, toast } from '../ui.js';
 import { start } from '../main.js';
 import { t } from '../i18n.js';
+import { sfx } from '../sound.js';
 import { langSwitch } from './sheets.js';
 
 let signingUp = false;
@@ -27,6 +28,7 @@ export function loginScreen() {
       signingUp = false;
       await start();
     } catch (err) {
+      sfx('oops');
       toast(err.status === 401 ? t('loginFail') : err.status === 409 ? t('su.taken') : err.status === 400 ? t('su.badId') : t('noServer'));
     }
   };

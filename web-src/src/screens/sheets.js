@@ -4,6 +4,7 @@ import { h, sheet, toast } from '../ui.js';
 import { t, lang, setLang, LANGS } from '../i18n.js';
 import { pushState, enablePush, disablePush, syncPush, dropPush } from '../push.js';
 import { bgmOn, setBgm } from '../bgm.js';
+import { sfxOn, setSfx } from '../sound.js';
 import { installed, installFromMenu } from '../install.js';
 
 /** CalJimi-style: set my goal and my friends' goals in one place. */
@@ -43,6 +44,7 @@ export function menuSheet() {
     h('button', { class: 'row', onclick: () => { close(); goalSheet(); } }, t('goalMenu')),
     pushRow,
     bgmRow(),
+    sfxRow(),
     !installed() && h('button', { class: 'row', onclick: () => { close(); installFromMenu(); } }, t('inst.menu')),
     langSwitch(close),
     h('button', {
@@ -54,6 +56,12 @@ export function menuSheet() {
         location.reload();
       },
     }, t('logout'))));
+}
+
+function sfxRow() {
+  const state = () => h('span', { class: `state ${sfxOn() ? 'on' : 'off'}` }, t(sfxOn() ? 'push.on' : 'push.off'));
+  const row = h('button', { class: 'row', onclick: () => { setSfx(!sfxOn()); row.lastChild.replaceWith(state()); } }, t('sfx.row'), state());
+  return row;
 }
 
 function bgmRow() {

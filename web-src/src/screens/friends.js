@@ -5,12 +5,17 @@ import { api } from '../api.js';
 import { S, render, reloadMe } from '../store.js';
 import { h, icon, sheet, toast } from '../ui.js';
 import { t } from '../i18n.js';
+import { sfx } from '../sound.js';
 
 async function act(fn, ok) {
   try {
     const r = await fn();
-    if (ok) toast(typeof ok === 'function' ? ok(r) : ok);
+    if (ok) {
+      sfx('success');
+      toast(typeof ok === 'function' ? ok(r) : ok);
+    }
   } catch (e) {
+    sfx('oops');
     toast(e.status === 404 ? t('fr.noCode') : e.status === 400 ? t('fr.own') : e.status === 409 ? t('fr.already') : t('fr.fail'));
   }
   await reloadMe().catch(() => {});

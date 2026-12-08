@@ -7,6 +7,7 @@ import { h, icon, toast, MEAL_KINDS, mealLabel, mealTypeNow } from '../ui.js';
 import { t } from '../i18n.js';
 import { foodPick } from '../foodpick.js';
 import { decodePhoto } from '../photo.js';
+import { sfx } from '../sound.js';
 
 let cap = null; // { el, stream, forFriend: friend's user id, 0 for my own diary }
 
@@ -55,6 +56,7 @@ async function shrink(source, w, hgt) {
 async function shoot() {
   const v = cap?.video;
   if (!v?.videoWidth) return toast(t('cap.notReady'));
+  sfx('shutter');
   const shot = await shrink(v, v.videoWidth, v.videoHeight);
   review(shot);
 }
@@ -64,6 +66,7 @@ async function fromFile(f) {
     const bm = await decodePhoto(f);
     review(await shrink(bm, bm.width, bm.height));
   } catch {
+    sfx('oops');
     toast(t('cap.badPhoto'));
   }
 }
@@ -88,6 +91,7 @@ async function review({ blob, bitmap }) {
   const save = h('button', { class: 'pill', disabled: true }, t('cap.cuttingBtn'));
   save.onclick = async () => {
     save.disabled = true;
+    sfx('stick');
     const items = name.value.trim() ? [{ label: name.value.trim(), grams: 0, kcal: +kcal.value || 0 }] : [];
     if (food && items[0]) {
       // A changed kcal means a bigger or smaller portion: scale the rest with it.
@@ -118,6 +122,7 @@ async function review({ blob, bitmap }) {
     const r = await Promise.race([makeSticker(bitmap), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 25000))]);
     if (!r) throw new Error('no food found');
     sticker = r.blob;
+    sfx('pop');
     const url = URL.createObjectURL(r.blob);
     stage.replaceChildren(h('img', { class: 'shot blur', src: photoUrl }), h('img', { class: 'sticker-pop', src: url }));
   } catch (e) {

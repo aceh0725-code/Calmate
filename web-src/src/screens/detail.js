@@ -6,6 +6,7 @@ import { h, icon, sheet, toast, kcalOf, nameOf, mealLabel, macro, MEAL_KINDS } f
 import { t } from '../i18n.js';
 import { stickerOf } from './home.js';
 import { foodPick } from '../foodpick.js';
+import { sfx } from '../sound.js';
 
 const tints = new Map();
 /** Soft pastel from the sticker's average colour (computed once per meal). */
@@ -64,6 +65,7 @@ function moreSheet(m, uid, day) {
       onclick: async () => {
         if (!confirm(t('delConfirm'))) return;
         await api(`/meals/${m.id}`, { method: 'DELETE' });
+        sfx('trash');
         close();
         await loadDay(uid, day, true);
         history.back();
@@ -104,9 +106,11 @@ function editSheet(m, uid, day) {
         .filter((i) => i.label);
       try {
         await api(`/meals/${m.id}`, { method: 'PATCH', json: { items, note: note.value.trim(), meal_type: type, status: items.length ? 'confirmed' : 'pending' } });
+        sfx('success');
         close();
         await loadDay(uid, day, true);
       } catch {
+        sfx('oops');
         toast(t('saveFail'));
       }
     },

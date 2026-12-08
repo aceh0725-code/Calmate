@@ -3,6 +3,8 @@
 // No audio file to download. Off unless turned on in the menu; browsers only
 // allow sound after a tap, so a saved "on" starts at the first touch. It pauses
 // while the app is in the background.
+import { audio } from './sound.js';
+
 const KEY = 'bgm';
 const BPM = 92;
 const EIGHTH = 60 / BPM / 2;
@@ -63,7 +65,7 @@ function stop() {
 }
 
 function setup() {
-  ctx = new AudioContext();
+  ctx = audio(); // shared with the sound effects
   out = ctx.createGain();
   out.gain.value = 0;
   out.connect(ctx.destination);

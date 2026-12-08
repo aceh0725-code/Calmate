@@ -91,10 +91,12 @@ function reactRow(r) {
 async function send(r, f) {
   try {
     await api('/reactions', { method: 'POST', json: { to: f.id, day: S.day, kind: r.kind } });
+    sfx('cheer');
     toast(t('rx.sent', { name: f.nickname, label: reactionLabel(r.kind) }));
     S.ftab = 'reactions';
     await loadDay(f.id, S.day, true);
   } catch {
+    sfx('oops');
     toast(t('rx.fail'));
   }
 }

@@ -11,6 +11,7 @@ import { friendsScreen } from './screens/friends.js';
 import { syncPush } from './push.js';
 import { initBgm } from './bgm.js';
 import { initInstall } from './install.js';
+import { sfx } from './sound.js';
 
 const root = document.getElementById('app');
 let current = '';
@@ -59,7 +60,9 @@ async function refresh() {
 }
 document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && refresh());
 // A push arrived while the app is open (see sw.js).
-navigator.serviceWorker?.addEventListener('message', (e) => e.data?.type === 'push' && refresh());
+navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.type === 'push') { sfx('notify'); refresh(); } });
+// Every button gives a soft tick (the shutter has its own sound).
+document.addEventListener('pointerdown', (e) => { const b = e.target.closest?.('button'); if (b && !b.classList.contains('shutter')) sfx('tap'); }, true);
 
 export async function start() {
   try {

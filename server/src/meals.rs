@@ -382,5 +382,17 @@ pub(crate) async fn day(
         })?
         .collect::<Result<Vec<_>, _>>()?;
     let (water_ml, weight) = crate::body::of_day(&db, owner, &day)?;
-    Ok(Json(json!({ "day": day, "meals": meals, "total_kcal": total, "reactions": reactions, "water_ml": water_ml, "weight": weight })))
+    let (exercises, burned) = crate::plan::of_day(&db, owner, &day)?;
+    // For the water goal: the latest weight up to this day.
+    let last_weight: Option<f64> = db
+        .query_row(
+            "SELECT weight FROM body_logs WHERE user_id = ?1 AND day <= ?2 AND weight IS NOT NULL ORDER BY day DESC LIMIT 1",
+            (owner, &day),
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(Json(json!({
+        "day": day, "meals": meals, "total_kcal": total, "reactions": reactions, "water_ml": water_ml, "weight": weight,
+        "exercises": exercises, "burned": burned, "last_weight": last_weight,
+    })))
 }

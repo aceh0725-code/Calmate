@@ -613,8 +613,10 @@ async fn water_weight_and_history() {
     assert_eq!(
         json_of(&b),
         json!([
-            {"day": "2026-12-05", "kcal": 0, "carb": 0, "protein": 0, "fat": 0, "meals": 0, "water_ml": 0, "weight": null},
-            {"day": "2026-12-07", "kcal": 244.0, "carb": 11.9, "protein": 15.1, "fat": 15.0, "meals": 1, "water_ml": 500, "weight": 61.5},
+            {"day": "2026-12-05", "kcal": 0, "carb": 0, "protein": 0, "fat": 0, "fiber": 0, "sugar": 0, "sodium": 0,
+             "meals": 0, "water_ml": 0, "weight": null, "burned": 0},
+            {"day": "2026-12-07", "kcal": 244.0, "carb": 11.9, "protein": 15.1, "fat": 15.0, "fiber": 8.4, "sugar": 3.0, "sodium": 1964.0,
+             "meals": 1, "water_ml": 500, "weight": 61.5, "burned": 0},
         ])
     );
     let (s, _, _) = send(&t.app, req("GET", &url(my_id), Some(&st), None)).await;
@@ -631,10 +633,12 @@ fn version_3_database_gets_water_weight_and_more_nutrients() {
     calmate::add_user(&state, "anna", "pw-anna-123", 1800).unwrap();
     drop(state);
     {
-        // Turn the fresh v4 database back into what v3 looked like.
+        // Turn the fresh database back into what v3 looked like.
         let db = rusqlite::Connection::open(dir.path().join("d").join("calmate.db")).unwrap();
         db.execute_batch(
-            "DROP TABLE body_logs; ALTER TABLE meal_items DROP COLUMN fiber; ALTER TABLE meal_items DROP COLUMN sugar;
+            "DROP TABLE exercises; ALTER TABLE users DROP COLUMN weight_goal; ALTER TABLE users DROP COLUMN fast_start;
+             ALTER TABLE users DROP COLUMN fast_hours; ALTER TABLE users DROP COLUMN remind; ALTER TABLE users DROP COLUMN tz;
+             DROP TABLE body_logs; ALTER TABLE meal_items DROP COLUMN fiber; ALTER TABLE meal_items DROP COLUMN sugar;
              ALTER TABLE meal_items DROP COLUMN sodium; DROP TABLE foods;
              CREATE TABLE foods(id INTEGER PRIMARY KEY, name TEXT NOT NULL, maker TEXT, unit TEXT NOT NULL, serving REAL,
                kcal REAL NOT NULL, carb REAL, protein REAL, fat REAL);
@@ -647,7 +651,7 @@ fn version_3_database_gets_water_weight_and_more_nutrients() {
     let db = rusqlite::Connection::open(dir.path().join("d").join("calmate.db")).unwrap();
     let v: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
     let n: i64 = db.query_row("SELECT count(*) FROM foods WHERE sodium IS NOT NULL", [], |r| r.get(0)).unwrap();
-    assert_eq!(v, 4);
+    assert_eq!(v, 5);
     assert!(n > 10_000, "foods reloaded with sodium: {n}");
     db.execute("INSERT INTO body_logs(user_id, day, water_ml) VALUES(1, '2026-12-07', 250)", []).unwrap();
     db.prepare("SELECT fiber, sugar, sodium FROM meal_items").unwrap();
@@ -679,4 +683,54 @@ async fn copy_a_meal() {
     assert_eq!((s, b.as_slice()), (StatusCode::OK, JPEG));
     let (s, _, _) = send(&t.app, req("GET", &format!("/api/meals/{copy}/sticker"), Some(&me), None)).await;
     assert_eq!(s, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn exercise_settings_and_reminders() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = calmate::Config { data_dir: dir.path().join("d"), web_dir: dir.path().join("w"), secure_cookie: false };
+    let state = calmate::open(&cfg).unwrap();
+    calmate::add_user(&state, "mine", "pw-me-123", 1800).unwrap();
+    let app = calmate::router(state.clone());
+    let me = login(&app, "mine", "pw-me-123").await;
+
+    // 30 min running at 70 kg: 8 MET x 70 x 0.5 = 280 kcal; before any weight, 60 kg.
+    let ex = |kind: &str, min: i64| req("POST", "/api/exercises", Some(&me), Some(json!({"day": "2026-12-08", "kind": kind, "minutes": min})));
+    let (_, b, _) = send(&app, ex("walk", 60)).await;
+    assert_eq!(json_of(&b)["kcal"], 210.0);
+    send(&app, req("PUT", "/api/body/2026-12-07", Some(&me), Some(json!({"weight": 70.0})))).await;
+    let (s, b, _) = send(&app, ex("run", 30)).await;
+    assert_eq!((s, json_of(&b)["kcal"].clone()), (StatusCode::CREATED, json!(280.0)));
+    let (s, _, _) = send(&app, ex("teleport", 30)).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+    let (_, b, _) = send(&app, req("GET", "/api/days/2026-12-08", Some(&me), None)).await;
+    let day = json_of(&b);
+    assert_eq!((day["burned"].as_f64(), day["exercises"].as_array().unwrap().len()), (Some(490.0), 2));
+    let id = day["exercises"][0]["id"].as_i64().unwrap();
+    let (s, _, _) = send(&app, req("DELETE", &format!("/api/exercises/{id}"), Some(&me), None)).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let (_, b, _) = send(&app, req("GET", "/api/history?from=2026-12-01&to=2026-12-31", Some(&me), None)).await;
+    assert_eq!(json_of(&b)[1]["burned"], 280.0);
+
+    let set = |v: Value| req("PUT", "/api/me/settings", Some(&me), Some(v));
+    let (s, _, _) = send(&app, set(json!({"weight_goal": 65.5, "fast_hours": 16, "fast": true, "remind": true, "tz": 540}))).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+    let m = me_of(&app, &me).await;
+    assert_eq!((m["weight_goal"].as_f64(), m["fast_hours"].as_i64(), m["remind"].as_bool()), (Some(65.5), Some(16), Some(true)));
+    let start = m["fast_start"].as_i64().unwrap();
+    let (s, _, _) = send(&app, set(json!({"fast_hours": 30}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    // 2026-12-08 13:10 in Seoul (04:10 UTC): lunch is due, the fast not yet.
+    let lunch = 1_796_688_000 + 4 * 3600 + 600;
+    let due = |t| calmate::reminders(&state, t).unwrap();
+    assert_eq!(due(lunch), vec![(1, "lunch:2026-12-08".to_string())]);
+    assert!(due(lunch + 60).is_empty(), "sent once");
+    assert_eq!(due(start + 16 * 3600), vec![(1, format!("fast:{start}"))]);
+    // A logged dinner is not reminded.
+    send(&app, upload(&me, "2026-12-08")).await; // lunch
+    let dinner = 1_796_688_000 + 10 * 3600 + 35 * 60; // 19:35 KST
+    assert_eq!(due(dinner), vec![(1, "dinner:2026-12-08".to_string())]);
+    send(&app, set(json!({"fast": false}))).await;
+    assert!(me_of(&app, &me).await["fast_start"].is_null());
 }

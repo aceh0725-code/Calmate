@@ -4,6 +4,7 @@ import { api, stickerUrl, photoUrl } from '../api.js';
 import { S, dayData, loadDay, render } from '../store.js';
 import { rows as historyRows } from './history.js';
 import { sfx } from '../sound.js';
+import { budget, exerciseSheet, canEatSheet, compareSheet, fastSheet, fasting, hm } from './tools.js';
 import { h, img, icon, navBar, weekStrip, kcalOf, nameOf, mealLabel, macro, sheet, toast, roll, parseDay, addDays, fmtDay } from '../ui.js';
 import { goalSheet, menuSheet } from './sheets.js';
 import { t } from '../i18n.js';
@@ -35,6 +36,7 @@ export function homeScreen() {
         ? h('div', { class: 'grid' }, local.map(localCard), meals.map(card))
         : h('div', { class: 'empty pen' }, h('div', { class: 'empty-art', html: BOWL }), t('empty'), h('small', null, t('emptyHint')),
           h('div', { class: 'empty-arrow', html: ARROW }))),
+    d && planCard(d),
     d && bodyLog(d),
     navBar('mine', S.me.incoming.length));
 }
@@ -62,7 +64,39 @@ function localCard(m) {
     h('div', { class: 'kcal' }, t('uploading')));
 }
 
-const CUP = 250; // ml per cup; eight cups a day
+const CUP = 250; // ml per cup
+/** Daily water goal: about 33 ml per kg of the latest weight (CalJimi does the same), else 2 L. */
+const waterGoal = (d) => Math.min(3500, Math.max(1500, Math.round(((d.weight || d.last_weight || 0) * 33 || 2000) / CUP) * CUP));
+
+let fastTick;
+/** CalJimi-style: a half-ring gauge of what is left (goal − eaten + burned) and the helpers. */
+function planCard(d) {
+  const { eaten, burned, left } = budget(d);
+  const total = S.me.kcal_goal + burned;
+  const share = Math.min(1, eaten / total);
+  const f = fasting();
+  clearTimeout(fastTick);
+  if (f?.left) fastTick = setTimeout(render, 30e3);
+  const tool = (cls, label, onclick, extra) => h('button', { class: `tool ${cls}`, onclick }, h('i', { html: TOOL_ICONS[cls] }), h('span', null, label), extra);
+  return h('section', { class: 'plan' },
+    h('div', { class: 'gauge' },
+      h('div', { html: `<svg viewBox="0 0 120 66"><path d="M10 60a50 50 0 01100 0" class="bg"/><path d="M10 60a50 50 0 01100 0" pathLength="100" class="fg${left < 0 ? ' over' : ''}" stroke-dasharray="${share * 100} 101"/></svg>` }),
+      h('div', { class: 'gauge-mid' }, h('small', null, t(left < 0 ? 'plan.over' : 'plan.left')), h('b', { class: 'pen' }, roll('left', Math.abs(left))), h('small', null, 'kcal')),
+      h('div', { class: 'gauge-side' }, h('span', null, t('plan.eaten'), h('b', null, eaten)), h('span', null, t('plan.burned'), h('b', null, burned)))),
+    h('div', { class: 'tools' },
+      tool('ex', t('plan.ex'), exerciseSheet),
+      tool('can', t('plan.can'), canEatSheet),
+      tool('cmp', t('plan.cmp'), compareSheet),
+      tool(`fast${f ? ' on' : ''}`, f ? (f.left ? hm(f.left) : t('fast.doneShort')) : t('plan.fast'), fastSheet)));
+}
+
+const TOOL_ICONS = {
+  ex: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="14" cy="4.5" r="1.8"/><path d="M8 21l3-6 3 2v5M6 11l3-3h4l2 3 3 1M11 15l-1-4"/></svg>',
+  can: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-1 .7-1.5 1.2-1.5 2.3M12 17v.2"/></svg>',
+  cmp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M5 20h14M5 8l-2.5 6h5zM19 8l-2.5 6h5zM5 8h14"/></svg>',
+  fast: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M10 2.5h4"/></svg>',
+};
+
 async function putBody(d, json) {
   const old = { water_ml: d.water_ml, weight: d.weight };
   Object.assign(d, json.weight === 0 ? { ...json, weight: null } : json);
@@ -82,23 +116,32 @@ function bodyLog(d) {
   return h('section', { class: 'body-log' },
     h('div', { class: 'water' },
       h('span', null, t('water')),
-      h('div', { class: 'cups' }, [...Array(8)].map((_, i) =>
+      h('div', { class: 'cups' }, [...Array(waterGoal(d) / CUP)].map((_, i) =>
         h('button', { class: `cup${i < n ? ' on' : ''}`, 'aria-label': `${(i + 1) * CUP}ml`,
           onclick: () => putBody(d, { water_ml: (i + 1 === n ? i : i + 1) * CUP }), html: icon.cup }))),
-      h('small', null, `${d.water_ml || 0}ml`)),
+      h('small', null, `${d.water_ml || 0}/${waterGoal(d)}ml`)),
     h('button', { class: 'weight', onclick: () => weightSheet(d) },
       d.weight ? h('span', null, t('weight'), ' ', h('b', { class: 'pen' }, d.weight), 'kg') : t('weight.add')));
 }
 
 function weightSheet(d) {
   const input = h('input', { type: 'number', inputmode: 'decimal', step: 'any', min: 0, max: 400, value: d.weight ?? '' });
+  const goal = h('input', { type: 'number', inputmode: 'decimal', step: 'any', min: 0, max: 400, value: S.me.weight_goal ?? '' });
   return sheet((close) => h('form', {
     class: 'form',
-    onsubmit: (e) => { e.preventDefault(); close(); putBody(d, { weight: +input.value || 0 }); },
+    onsubmit: (e) => {
+      e.preventDefault();
+      close();
+      putBody(d, { weight: +input.value || 0 });
+      if ((+goal.value || null) !== S.me.weight_goal) {
+        api('/me/settings', { method: 'PUT', json: { weight_goal: +goal.value || 0 } }).then(() => { S.me.weight_goal = +goal.value || null; render(); }, () => toast(t('saveFail')));
+      }
+    },
   },
   h('h3', null, t('weight.title')),
   h('p', { class: 'hint' }, t('weight.hint')),
   h('label', null, h('span', null, t('weight')), input, 'kg'),
+  h('label', null, h('span', null, t('weight.goal')), goal, 'kg'),
   h('button', { class: 'pill' }, t('save'))));
 }
 

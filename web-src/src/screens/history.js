@@ -54,7 +54,7 @@ export function historyScreen() {
     h('header', { class: 'top' },
       h('button', { class: 'ibtn', 'aria-label': t('back'), onclick: () => { location.hash = '#/'; }, html: icon.back }),
       h('span', { class: 'top-title' }, t('hist.title')),
-      h('span', { class: 'ibtn' })),
+      h('a', { class: 'chip-btn', href: '#/report' }, t('rep.title'))),
     h('section', { class: 'book cal' },
       h('div', { class: 'cal-head' },
         h('button', { class: 'ibtn', 'aria-label': '<', onclick: () => go(-1), html: icon.back }),
@@ -66,7 +66,7 @@ export function historyScreen() {
         stat(t('hist.days'), logged.length, t('hist.dayUnit')),
         stat(t('hist.over'), over, t('hist.dayUnit')))),
     h('section', { class: 'book' }, h('div', { class: 'book-label' }, t('hist.week')), weekBars(mon, week, goal)),
-    h('section', { class: 'book' }, h('div', { class: 'book-label' }, t('hist.weight')), weightLine(data)),
+    h('section', { class: 'book' }, h('div', { class: 'book-label' }, t('hist.weight')), weightStats(), weightLine(data)),
     navBar('history', S.me.incoming.length));
 }
 
@@ -88,6 +88,20 @@ function weekBars(mon, week, goal) {
     <line x1="0" x2="${W}" y1="${y(goal)}" y2="${y(goal)}" class="goal"/>
   </svg>`;
   return h('div', { html: svg });
+}
+
+/** CalJimi-style: first ever, now, target, and change so far. */
+function weightStats() {
+  const all = rows('2000-01-01', S.today);
+  const ws = all ? [...all.values()].filter((r) => r.weight) : [];
+  if (!ws.length && !S.me.weight_goal) return null;
+  const first = ws[0]?.weight, now = ws[ws.length - 1]?.weight, goal = S.me.weight_goal;
+  const d = first != null ? Math.round((now - first) * 10) / 10 : null;
+  const cell = (l, v) => h('div', null, h('small', null, l), h('b', { class: 'pen' }, v ?? '–'), h('span', null, v == null ? '' : 'kg'));
+  return h('div', { class: 'stats w5' },
+    cell(t('w.start'), first), cell(t('w.now'), now), cell(t('w.goal'), goal),
+    cell(t('w.change'), d == null ? null : `${d > 0 ? '+' : ''}${d}`),
+    cell(t('w.left'), goal && now ? Math.round((now - goal) * 10) / 10 : null));
 }
 
 /** The month's weights as a line with the first and last values. */

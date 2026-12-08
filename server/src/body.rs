@@ -59,7 +59,7 @@ pub(crate) struct Range {
 }
 
 /// Every day from `from` to `to` that has a meal, water or weight:
-/// `[{day, kcal, carb, protein, fat, meals, water_ml, weight}]`, oldest first.
+/// `[{day, kcal, carb, protein, fat, fiber, sugar, sodium, meals, water_ml, weight, burned}]`, oldest first.
 pub(crate) async fn history(State(st): State<AppState>, User(uid): User, Query(q): Query<Range>) -> Result<Json<Value>, ApiError> {
     if !valid_day(&q.from) || !valid_day(&q.to) || q.from > q.to {
         return Err(ApiError::BadRequest("from and to must be YYYY-MM-DD, from <= to"));
@@ -68,24 +68,31 @@ pub(crate) async fn history(State(st): State<AppState>, User(uid): User, Query(q
     let db = st.db();
     check_access(&db, uid, owner)?;
     let mut days: BTreeMap<String, Value> = BTreeMap::new();
-    let blank = |d: &str| json!({ "day": d, "kcal": 0, "carb": 0, "protein": 0, "fat": 0, "meals": 0, "water_ml": 0, "weight": null });
+    let blank = |d: &str| {
+        json!({ "day": d, "kcal": 0, "carb": 0, "protein": 0, "fat": 0, "fiber": 0, "sugar": 0, "sodium": 0, "meals": 0, "water_ml": 0, "weight": null, "burned": 0 })
+    };
     let r1 = |v: f64| (v * 10.0).round() / 10.0;
     let mut meals = db.prepare(
-        "SELECT m.day, count(DISTINCT m.id), ifnull(sum(i.kcal), 0), ifnull(sum(i.carb), 0), ifnull(sum(i.protein), 0), ifnull(sum(i.fat), 0)
+        "SELECT m.day, count(DISTINCT m.id), ifnull(sum(i.kcal), 0), ifnull(sum(i.carb), 0), ifnull(sum(i.protein), 0), ifnull(sum(i.fat), 0),
+                ifnull(sum(i.fiber), 0), ifnull(sum(i.sugar), 0), ifnull(sum(i.sodium), 0)
          FROM meals m LEFT JOIN meal_items i ON i.meal_id = m.id
          WHERE m.user_id = ?1 AND m.day BETWEEN ?2 AND ?3 GROUP BY m.day",
     )?;
     let rows = meals.query_map((owner, &q.from, &q.to), |r| {
-        Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, f64>(2)?, r.get::<_, f64>(3)?, r.get::<_, f64>(4)?, r.get::<_, f64>(5)?))
+        let f = |i| r.get::<_, f64>(i);
+        Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, [f(2)?, f(3)?, f(4)?, f(5)?, f(6)?, f(7)?, f(8)?]))
     })?;
     for row in rows {
-        let (d, n, kcal, carb, protein, fat) = row?;
+        let (d, n, [kcal, carb, protein, fat, fiber, sugar, sodium]) = row?;
         let v = days.entry(d.clone()).or_insert_with(|| blank(&d));
         v["meals"] = json!(n);
         v["kcal"] = json!(kcal.round());
         v["carb"] = json!(r1(carb));
         v["protein"] = json!(r1(protein));
         v["fat"] = json!(r1(fat));
+        v["fiber"] = json!(r1(fiber));
+        v["sugar"] = json!(r1(sugar));
+        v["sodium"] = json!(sodium.round());
     }
     let mut body = db.prepare("SELECT day, water_ml, weight FROM body_logs WHERE user_id = ?1 AND day BETWEEN ?2 AND ?3")?;
     let rows = body.query_map((owner, &q.from, &q.to), |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, Option<f64>>(2)?)))?;
@@ -94,6 +101,12 @@ pub(crate) async fn history(State(st): State<AppState>, User(uid): User, Query(q
         let v = days.entry(d.clone()).or_insert_with(|| blank(&d));
         v["water_ml"] = json!(water);
         v["weight"] = json!(weight);
+    }
+    let mut ex = db.prepare("SELECT day, sum(kcal) FROM exercises WHERE user_id = ?1 AND day BETWEEN ?2 AND ?3 GROUP BY day")?;
+    let rows = ex.query_map((owner, &q.from, &q.to), |r| Ok((r.get::<_, String>(0)?, r.get::<_, f64>(1)?)))?;
+    for row in rows {
+        let (d, burned) = row?;
+        days.entry(d.clone()).or_insert_with(|| blank(&d))["burned"] = json!(burned.round());
     }
     Ok(Json(json!(days.into_values().collect::<Vec<_>>())))
 }

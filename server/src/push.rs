@@ -94,6 +94,10 @@ pub(crate) enum Note<'a> {
     Reaction { from: &'a str, kind: &'a str },
     /// A friend added, changed or deleted a meal in the receiver's diary.
     Meal { by: &'a str },
+    /// Nothing logged yet for this meal (`breakfast`, `lunch`, `dinner`).
+    Remind { meal: &'a str },
+    /// The fasting window is over.
+    FastDone { hours: i64 },
 }
 
 impl Note<'_> {
@@ -105,6 +109,8 @@ impl Note<'_> {
             Note::Accepted { .. } => ("accepted", 0),
             Note::Reaction { .. } => ("reaction", 0),
             Note::Meal { .. } => ("meal", 60),
+            Note::Remind { .. } => ("remind", 0),
+            Note::FastDone { .. } => ("fast", 0),
         }
     }
 
@@ -130,6 +136,19 @@ impl Note<'_> {
                 ("饮食记录".into(), format!("{by}修改了你的饮食记录"), "#/")
             } else {
                 ("식단 기록".into(), format!("{by}님이 내 식단을 고쳤어요"), "#/")
+            },
+            Note::Remind { meal } => {
+                let (ko, cn) = match meal { "breakfast" => ("아침", "早餐"), "lunch" => ("점심", "午餐"), _ => ("저녁", "晚餐") };
+                if zh {
+                    (format!("{cn}吃了吗？"), format!("拍一下{cn}，贴到今天的本子上吧"), "#/capture")
+                } else {
+                    (format!("{ko} 먹었어요?"), format!("{ko}을 찍어서 오늘 기록에 붙여 보세요"), "#/capture")
+                }
+            }
+            Note::FastDone { hours } => if zh {
+                ("断食完成".into(), format!("{hours}小时断食完成啦，辛苦了！"), "#/")
+            } else {
+                ("단식 완료".into(), format!("{hours}시간 단식을 마쳤어요. 수고했어요!"), "#/")
             },
         }
     }

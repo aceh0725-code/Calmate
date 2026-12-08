@@ -45,6 +45,7 @@ export function menuSheet() {
     pushRow,
     bgmRow(),
     sfxRow(),
+    remindRow(),
     !installed() && h('button', { class: 'row', onclick: () => { close(); installFromMenu(); } }, t('inst.menu')),
     langSwitch(close),
     h('button', {
@@ -56,6 +57,23 @@ export function menuSheet() {
         location.reload();
       },
     }, t('logout'))));
+}
+
+/** Meal reminders at 9:30, 13:00 and 19:30 when that meal isn't logged yet (needs push on). */
+function remindRow() {
+  const state = () => h('span', { class: `state ${S.me.remind ? 'on' : 'off'}` }, t(S.me.remind ? 'push.on' : 'push.off'));
+  const row = h('button', { class: 'row', onclick: async () => {
+    const on = !S.me.remind;
+    try {
+      await api('/me/settings', { method: 'PUT', json: { remind: on, tz: -new Date().getTimezoneOffset() } });
+      S.me.remind = on;
+      row.lastChild.replaceWith(state());
+      if (on && (await pushState()) !== 'on') toast(t('remind.needPush'));
+    } catch {
+      toast(t('saveFail'));
+    }
+  } }, t('remind.row'), state());
+  return row;
 }
 
 function sfxRow() {

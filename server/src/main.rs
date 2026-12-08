@@ -62,6 +62,7 @@ fn serve() -> Result<(), Box<dyn std::error::Error>> {
         let bind = std::env::var("CALMATE_BIND").unwrap_or_else(|_| "0.0.0.0:8080".into());
         let listener = tokio::net::TcpListener::bind(&bind).await?;
         println!("calmate {} listening on {bind}", env!("CARGO_PKG_VERSION"));
+        calmate::spawn_reminders(state.clone());
         axum::serve(listener, calmate::router(state))
             .with_graceful_shutdown(async {
                 let _ = tokio::signal::ctrl_c().await;

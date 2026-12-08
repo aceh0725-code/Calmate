@@ -4,6 +4,7 @@ mod cutout;
 mod foods;
 mod friends;
 mod meals;
+mod plan;
 mod push;
 
 use std::collections::HashMap;
@@ -40,6 +41,8 @@ struct Inner {
     vapid: push::Vapid,
     /// Last push per (user, topic), to fold bursts (upload + patch) into one notification.
     pushed: Mutex<HashMap<(i64, &'static str), i64>>,
+    /// Reminders already sent: (user, what, local day or fast start).
+    reminded: Mutex<std::collections::HashSet<(i64, String)>>,
 }
 
 impl AppState {
@@ -104,6 +107,19 @@ CREATE TABLE body_logs(
   water_ml INTEGER NOT NULL DEFAULT 0, weight REAL, PRIMARY KEY(user_id, day)) WITHOUT ROWID;
 ";
 
+/// Exercise log and per-user plan settings (schema version 5).
+const PLAN: &str = "
+CREATE TABLE exercises(
+  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day TEXT NOT NULL, kind TEXT NOT NULL, minutes INTEGER NOT NULL, kcal REAL NOT NULL, created_at INTEGER NOT NULL);
+CREATE INDEX exercises_user_day ON exercises(user_id, day);
+ALTER TABLE users ADD COLUMN weight_goal REAL;
+ALTER TABLE users ADD COLUMN fast_start INTEGER /* unix time, NULL when not fasting */;
+ALTER TABLE users ADD COLUMN fast_hours INTEGER NOT NULL DEFAULT 16;
+ALTER TABLE users ADD COLUMN remind INTEGER NOT NULL DEFAULT 0 /* meal reminders on */;
+ALTER TABLE users ADD COLUMN tz INTEGER NOT NULL DEFAULT 540 /* minutes east of UTC */;
+";
+
 /// Opens (and creates on first run) the data directory and database.
 pub fn open(cfg: &Config) -> Result<AppState, Box<dyn std::error::Error>> {
     let photos = cfg.data_dir.join("photos");
@@ -114,7 +130,7 @@ pub fn open(cfg: &Config) -> Result<AppState, Box<dyn std::error::Error>> {
     db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;")?;
     let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     if version == 0 {
-        db.execute_batch(&format!("BEGIN; {SCHEMA} {FRIENDS} {} {BODY} PRAGMA user_version=4; COMMIT;", foods::SCHEMA))?;
+        db.execute_batch(&format!("BEGIN; {SCHEMA} {FRIENDS} {} {BODY} {PLAN} PRAGMA user_version=5; COMMIT;", foods::SCHEMA))?;
     }
     if version == 1 {
         migrate_v1(&mut db)?;
@@ -131,6 +147,9 @@ pub fn open(cfg: &Config) -> Result<AppState, Box<dyn std::error::Error>> {
             foods::SCHEMA
         ))?;
     }
+    if (1..=4).contains(&version) {
+        db.execute_batch(&format!("BEGIN; {PLAN} PRAGMA user_version=5; COMMIT;"))?;
+    }
     foods::load_if_empty(&mut db)?;
     Ok(AppState(Arc::new(Inner {
         db: Mutex::new(db),
@@ -142,6 +161,7 @@ pub fn open(cfg: &Config) -> Result<AppState, Box<dyn std::error::Error>> {
         web_dir: cfg.web_dir.clone(),
         vapid: push::Vapid::load_or_create(&cfg.data_dir.join("vapid.key"))?,
         pushed: Mutex::new(HashMap::new()),
+        reminded: Mutex::new(Default::default()),
     })))
 }
 
@@ -221,6 +241,8 @@ pub(crate) fn check_access(db: &Connection, uid: i64, owner: i64) -> Result<(), 
     if friends::are_friends(db, uid, owner)? { Ok(()) } else { Err(ApiError::NotFound) }
 }
 
+pub use plan::{reminders, spawn_reminders};
+
 pub fn router(state: AppState) -> Router {
     let web = state.0.web_dir.clone();
     let api = Router::new()
@@ -239,6 +261,9 @@ pub fn router(state: AppState) -> Router {
         .route("/reactions", post(meals::react))
         .route("/body/{day}", put(body::set))
         .route("/history", get(body::history))
+        .route("/exercises", post(plan::add_exercise))
+        .route("/exercises/{id}", delete(plan::drop_exercise))
+        .route("/me/settings", put(plan::settings))
         .route("/foods", get(foods::search))
         .route("/friends/requests", post(friends::request))
         .route("/friends/requests/{id}", delete(friends::drop_request))

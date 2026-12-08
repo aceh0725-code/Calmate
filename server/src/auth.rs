@@ -132,10 +132,12 @@ pub(crate) async fn logout(State(st): State<AppState>, headers: HeaderMap) -> Re
 
 pub(crate) async fn me(State(st): State<AppState>, User(uid): User) -> Result<Json<Value>, ApiError> {
     let db = st.db();
-    let mut v = db.query_row("SELECT name, nickname, kcal_goal, code FROM users WHERE id = ?1", [uid], |r| {
+    let mut v = db.query_row("SELECT name, nickname, kcal_goal, code, weight_goal, fast_start, fast_hours, remind FROM users WHERE id = ?1", [uid], |r| {
         Ok(json!({
             "id": uid, "name": r.get::<_, String>(0)?, "nickname": r.get::<_, String>(1)?,
             "kcal_goal": r.get::<_, i64>(2)?, "code": r.get::<_, String>(3)?,
+            "weight_goal": r.get::<_, Option<f64>>(4)?, "fast_start": r.get::<_, Option<i64>>(5)?,
+            "fast_hours": r.get::<_, i64>(6)?, "remind": r.get::<_, bool>(7)?,
         }))
     })?;
     for (k, x) in friends::summary(&db, uid)?.as_object().into_iter().flatten() {

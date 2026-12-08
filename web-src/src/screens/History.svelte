@@ -2,26 +2,27 @@
   History: a month calendar with each day's kcal against the goal, this week's
   bars, monthly averages and the weight line. Tapping a day opens it on home.
 -->
-<script module>
+<script module lang="ts">
   let keep = ''; // month shown, kept while away from the screen
 </script>
 
-<script>
-  import { S, rows, go } from '../store.svelte.js';
-  import { icon, parseDay, addDays, fmtDay } from '../ui.js';
-  import { t } from '../i18n.svelte.js';
+<script lang="ts">
+  import { S, rows, go, me } from '../store.svelte.ts';
+  import { icon, parseDay, addDays, fmtDay } from '../ui.ts';
+  import { t, dow } from '../i18n.svelte.ts';
   import NavBar from '../lib/NavBar.svelte';
+  import type { HistoryRow } from '../types.ts';
 
   let month = $state(keep || S.day.slice(0, 8) + '01'); // first day of the month shown, `YYYY-MM-01`
   $effect(() => { keep = month; });
   const thisMonth = $derived(S.today.slice(0, 8) + '01');
   const first = $derived(parseDay(month));
   const last = $derived(new Date(first.getFullYear(), first.getMonth() + 1, 0));
-  const goal = $derived(S.me.kcal_goal);
+  const goal = $derived(me().kcal_goal);
   const data = $derived(rows(month, fmtDay(last)));
   const mon = $derived(addDays(parseDay(S.today), -((parseDay(S.today).getDay() + 6) % 7)));
   const week = $derived(rows(fmtDay(mon), fmtDay(addDays(mon, 6))));
-  const move = (n) => { month = fmtDay(new Date(first.getFullYear(), first.getMonth() + n, 1)); };
+  const move = (n: number) => { month = fmtDay(new Date(first.getFullYear(), first.getMonth() + n, 1)); };
 
   const lead = $derived((first.getDay() + 6) % 7); // Monday first like the week strip
   const cells = $derived([...Array(last.getDate())].map((_, i) => {
@@ -38,30 +39,32 @@
   const W = 300, H = 120, bw = 22, gap = W / 7;
   const vals = $derived([...Array(7)].map((_, i) => Math.round(week?.get(fmtDay(addDays(mon, i)))?.kcal || 0)));
   const top = $derived(Math.max(goal * 1.25, ...vals));
-  const y = (v) => H - (v / top) * H;
+  const y = (v: number) => H - (v / top) * H;
 
   /** CalJimi-style: first ever, now, target, and change so far. */
   const all = $derived(rows('2000-01-01', S.today));
-  const ws = $derived(all ? [...all.values()].filter((r) => r.weight) : []);
+  type Weighed = HistoryRow & { weight: number };
+  const weighed = (r: HistoryRow): r is Weighed => !!r.weight;
+  const ws = $derived(all ? [...all.values()].filter(weighed) : []);
   const wFirst = $derived(ws[0]?.weight), wNow = $derived(ws[ws.length - 1]?.weight);
-  const wGoal = $derived(S.me.weight_goal);
-  const r10 = (v) => Math.round(v * 10) / 10;
+  const wGoal = $derived(me().weight_goal);
+  const r10 = (v: number) => Math.round(v * 10) / 10;
 
   /** The month's weights as a line with the first and last values. */
-  const pts = $derived(data ? [...data.values()].filter((r) => r.weight) : []);
+  const pts = $derived(data ? [...data.values()].filter(weighed) : []);
   const LW = 300, LH = 90;
   const line = $derived.by(() => {
     if (!pts.length) return null;
     const w = pts.map((r) => r.weight);
     const lo = Math.min(...w) - 0.5, hi = Math.max(...w) + 0.5;
-    const x = (r) => 10 + ((+r.day.slice(8) - 1) / 30) * (LW - 20);
-    const yy = (v) => 8 + (1 - (v - lo) / (hi - lo)) * (LH - 16);
+    const x = (r: HistoryRow) => 10 + ((+r.day.slice(8) - 1) / 30) * (LW - 20);
+    const yy = (v: number) => 8 + (1 - (v - lo) / (hi - lo)) * (LH - 16);
     const a = pts[0], b = pts[pts.length - 1];
     return { dots: pts.map((r) => [x(r), yy(r.weight)]), b, diff: r10(b.weight - a.weight) };
   });
 </script>
 
-{#snippet stat(label, v, unit)}<div><small>{label}</small><b class="pen">{v}</b><span>{unit}</span></div>{/snippet}
+{#snippet stat(label: string, v: string | number, unit: string)}<div><small>{label}</small><b class="pen">{v}</b><span>{unit}</span></div>{/snippet}
 
 <main class="history">
   <header class="top">
@@ -76,7 +79,7 @@
       <button class="ibtn" aria-label="&gt;" disabled={month >= thisMonth} onclick={() => move(1)}>{@html icon.chevron}</button>
     </div>
     <div class="cal-grid">
-      {#each [1, 2, 3, 4, 5, 6, 0] as i (i)}<small>{t('dow')[i]}</small>{/each}
+      {#each [1, 2, 3, 4, 5, 6, 0] as i (i)}<small>{dow()[i]}</small>{/each}
       {#each Array(lead) as _}<i></i>{/each}
       {#each cells as c (c.k)}
         <button class="cd" class:today={c.k === S.today} class:over={c.kcal > goal} class:ok={c.kcal && c.kcal <= goal}
@@ -99,7 +102,7 @@
           {@const x = i * gap + (gap - bw) / 2}
           <rect x={x} y={y(v)} width={bw} height={H - y(v)} rx="7" class={v > goal ? 'over' : 'ok'} />
           {#if v}<text x={x + bw / 2} y={y(v) - 4} class="v">{v}</text>{/if}
-          <text x={x + bw / 2} y={H + 14} class="d">{t('dow')[(i + 1) % 7]}</text>
+          <text x={x + bw / 2} y={H + 14} class="d">{dow()[(i + 1) % 7]}</text>
         {/each}
         <line x1="0" x2={W} y1={y(goal)} y2={y(goal)} class="goal" />
       </svg>
@@ -108,7 +111,7 @@
   <section class="book">
     <div class="book-label">{t('hist.weight')}</div>
     {#if ws.length || wGoal}
-      {@const d = wFirst != null ? r10(wNow - wFirst) : null}
+      {@const d = wFirst != null && wNow != null ? r10(wNow - wFirst) : null}
       {@const left = wGoal && wNow ? r10(wNow - wGoal) : null}
       <div class="stats w5">
         {#each [[t('w.start'), wFirst], [t('w.now'), wNow], [t('w.goal'), wGoal], [t('w.change'), d == null ? null : `${d > 0 ? '+' : ''}${d}`], [t('w.left'), left]] as [l, v] (l)}

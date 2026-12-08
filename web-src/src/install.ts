@@ -4,21 +4,23 @@
 // - iPhone/iPad: Safari has no install API, so the sheet shows how:
 //   Share → Add to Home Screen.
 // "Later" hides it for 3 days; the menu row works any time.
-import { toast } from './ui.js';
-import { t } from './i18n.svelte.js';
-import { openSheet } from './sheet.svelte.js';
+import { toast } from './ui.ts';
+import { t } from './i18n.svelte.ts';
+import { openSheet } from './sheet.svelte.ts';
 import Install from './sheets/Install.svelte';
 
 const LATER = 'installLater';
-let deferred = null;
+// Chrome's install event, not in the DOM typings.
+interface InstallEvent extends Event { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> }
+let deferred: InstallEvent | null = null;
 
-export const installed = () => matchMedia('(display-mode: standalone)').matches || /** @type {any} */ (navigator).standalone === true;
+export const installed = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
 const ios = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const snoozed = () => Date.now() - (+localStorage.getItem(LATER) || 0) < 3 * 864e5;
+const snoozed = () => Date.now() - (+(localStorage.getItem(LATER) ?? 0)) < 3 * 864e5;
 
 addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault(); // we show our own sheet instead of the mini bar
-  deferred = e;
+  deferred = e as InstallEvent;
   if (!snoozed()) offer();
 });
 addEventListener('appinstalled', () => { deferred = null; });
@@ -35,7 +37,7 @@ export function installFromMenu() {
 }
 
 let open = false;
-async function offer(fromMenu) {
+async function offer(fromMenu = false) {
   if (open || installed()) return;
   open = true;
   const r = await openSheet(Install, { ios: ios() });

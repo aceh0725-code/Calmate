@@ -1,13 +1,13 @@
 // Sound effects, synthesized on the spot with WebAudio (no audio files), and the
-// one AudioContext they share with the background music (bgm.js).
+// one AudioContext they share with the background music (bgm.ts).
 // On by default and quiet; the menu turns them off. On iPhone the "ambient"
 // audio session follows the silent switch and mixes with the user's own music.
 const KEY = 'sfx';
-let ctx, bus;
+let ctx: AudioContext | undefined, bus: GainNode | undefined;
 
-export function audio() {
+export function audio(): AudioContext {
   if (!ctx) {
-    try { const n = /** @type {any} */ (navigator); if (n.audioSession) n.audioSession.type = 'ambient'; } catch {}
+    try { const n = navigator as { audioSession?: { type: string } }; if (n.audioSession) n.audioSession.type = 'ambient'; } catch {}
     ctx = new AudioContext();
   }
   if (ctx.state !== 'running' && document.visibilityState === 'visible') ctx.resume();
@@ -15,11 +15,12 @@ export function audio() {
 }
 
 export const sfxOn = () => localStorage.getItem(KEY) !== '0';
-export const setSfx = (on) => localStorage.setItem(KEY, on ? '1' : '0');
+export const setSfx = (on: boolean) => localStorage.setItem(KEY, on ? '1' : '0');
 
-/** Plays one effect: tap, shutter, pop, stick, success, cheer, oops, trash, notify. */
-export function sfx(name) {
-  if (!sfxOn() || !SOUNDS[name]) return;
+export type Sfx = keyof typeof SOUNDS;
+/** Plays one effect. */
+export function sfx(name: Sfx) {
+  if (!sfxOn()) return;
   const c = audio();
   if (!bus) {
     bus = c.createGain();
@@ -29,15 +30,11 @@ export function sfx(name) {
   SOUNDS[name](c, c.currentTime + 0.01);
 }
 
-const hz = (m) => 440 * 2 ** ((m - 69) / 12);
+const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
 
-/**
- * A short tone: frequency may glide from `f` to `f2`; fast attack, exponential fade.
- * @param {AudioContext} c
- * @param {number} t
- * @param {{ f: number, f2?: number, type?: OscillatorType, peak?: number, len?: number, attack?: number }} o
- */
-function tone(c, t, { f, f2 = undefined, type = 'sine', peak = 0.3, len = 0.15, attack = 0.004 }) {
+interface Tone { f: number; f2?: number; type?: OscillatorType; peak?: number; len?: number; attack?: number }
+/** A short tone: frequency may glide from `f` to `f2`; fast attack, exponential fade. */
+function tone(c: AudioContext, t: number, { f, f2, type = 'sine', peak = 0.3, len = 0.15, attack = 0.004 }: Tone) {
   const o = c.createOscillator(), g = c.createGain();
   o.type = type;
   o.frequency.setValueAtTime(f, t);
@@ -45,19 +42,20 @@ function tone(c, t, { f, f2 = undefined, type = 'sine', peak = 0.3, len = 0.15, 
   g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(peak, t + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-  o.connect(g).connect(bus);
+  o.connect(g).connect(bus!);
   o.start(t);
   o.stop(t + len + 0.02);
 }
 
 /** Music-box bell: a sine plus a quick bright overtone. */
-function bell(c, t, m, peak = 0.22, len = 0.6) {
+function bell(c: AudioContext, t: number, m: number, peak = 0.22, len = 0.6) {
   tone(c, t, { f: hz(m), peak, len });
   tone(c, t, { f: hz(m) * 4, peak: peak * 0.25, len: 0.12 });
 }
 
-let noise;
-function hiss(c, t, { len = 0.05, freq = 3000, q = 0.8, peak = 0.3, type = 'bandpass', f2 = undefined }) {
+let noise: AudioBuffer | undefined;
+interface Hiss { len?: number; freq?: number; q?: number; peak?: number; type?: BiquadFilterType; f2?: number }
+function hiss(c: AudioContext, t: number, { len = 0.05, freq = 3000, q = 0.8, peak = 0.3, type = 'bandpass', f2 }: Hiss) {
   if (!noise) {
     noise = c.createBuffer(1, c.sampleRate * 0.4, c.sampleRate);
     const d = noise.getChannelData(0);
@@ -71,11 +69,12 @@ function hiss(c, t, { len = 0.05, freq = 3000, q = 0.8, peak = 0.3, type = 'band
   flt.Q.value = q;
   g.gain.setValueAtTime(peak, t);
   g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-  s.connect(flt).connect(g).connect(bus);
+  s.connect(flt).connect(g).connect(bus!);
   s.start(t);
   s.stop(t + len + 0.02);
 }
 
+type Play = (c: AudioContext, t: number) => void;
 const SOUNDS = {
   // Any button: a soft wooden tick.
   tap: (c, t) => tone(c, t, { f: 1400, f2: 700, peak: 0.12, len: 0.05 }),
@@ -113,4 +112,4 @@ const SOUNDS = {
   },
   // A notification arrived while the app is open.
   notify: (c, t) => { bell(c, t, 91, 0.22, 0.5); bell(c, t + 0.13, 96, 0.22, 0.8); },
-};
+} satisfies Record<string, Play>;

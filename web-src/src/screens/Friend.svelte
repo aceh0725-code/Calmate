@@ -3,35 +3,39 @@
   list or our reactions, and a row of reaction buttons. With several friends,
   a row of name chips on top picks whose cards are shown.
 -->
-<script>
-  import { api } from '../api.js';
-  import { S, dayData, loadDay, curFriend, friendOf, pickFriend } from '../store.svelte.js';
-  import { openSheet } from '../sheet.svelte.js';
-  import { icon, toast, kcalOf, nameOf, mealLabel, macro, REACTIONS, reactionOf, reactionLabel } from '../ui.js';
-  import { t } from '../i18n.svelte.js';
-  import { sfx } from '../sound.js';
+<script lang="ts">
+  import { api } from '../api.ts';
+  import { S, dayData, loadDay, curFriend, friendOf, pickFriend, me } from '../store.svelte.ts';
+  import { openSheet } from '../sheet.svelte.ts';
+  import { icon, toast, kcalOf, nameOf, mealLabel, macro, REACTIONS, reactionOf, reactionLabel } from '../ui.ts';
+  import { t } from '../i18n.svelte.ts';
+  import { sfx } from '../sound.ts';
   import NavBar from '../lib/NavBar.svelte';
   import WeekStrip from '../lib/WeekStrip.svelte';
   import Sticker from '../lib/Sticker.svelte';
   import Rx from '../lib/Rx.svelte';
   import GoalSheet from '../sheets/Goal.svelte';
+  import type { Day } from '../types.ts';
+  import type { ReactionKind } from '../ui.ts';
 
   const f = $derived(curFriend());
-  const mine = $derived(dayData(S.me.id, S.day));
+  const mine = $derived(dayData(me().id, S.day));
   const theirs = $derived(f && dayData(f.id, S.day));
   $effect(() => {
     if (!f) return;
-    if (!mine) loadDay(S.me.id, S.day);
+    if (!mine) loadDay(me().id, S.day);
     if (!theirs) loadDay(f.id, S.day);
   });
   const meals = $derived(theirs?.meals || []);
   // Only what the two of us sent each other.
   const reacts = $derived(f ? [
-    ...(theirs?.reactions || []).filter((r) => r.from === S.me.id).map((r) => ({ ...r, to: f })),
+    ...(theirs?.reactions || []).filter((r) => r.from === me().id).map((r) => ({ ...r, to: f })),
     ...(mine?.reactions || []).filter((r) => r.from === f.id).map((r) => ({ ...r, to: null })),
   ].sort((a, b) => b.at - a.at) : []);
 
-  async function send(r) {
+  async function send(r: ReactionKind) {
+    const f = curFriend();
+    if (!f) return;
     try {
       await api('/reactions', { method: 'POST', json: { to: f.id, day: S.day, kind: r.kind } });
       sfx('cheer');
@@ -44,14 +48,14 @@
     }
   }
 
-  const hhmm = (s) => { const at = new Date(s * 1000); return `${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')}`; };
+  const hhmm = (s: number) => { const at = new Date(s * 1000); return `${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')}`; };
 </script>
 
 {#snippet addBtn()}
-  <a class="ibtn" class:dot={S.me.incoming.length > 0} href="#/friends" aria-label={t('fr.add')}>{@html icon.userPlus}</a>
+  <a class="ibtn" class:dot={me().incoming.length > 0} href="#/friends" aria-label={t('fr.add')}>{@html icon.userPlus}</a>
 {/snippet}
 
-{#snippet person(who, d, goal, cls)}
+{#snippet person(who: string, d: Day | undefined, goal: number, cls: string)}
   {@const kcal = Math.round(d?.total_kcal || 0)}
   <div class="pcard {cls}" class:over={kcal > goal}>
     <div class="avatar">{@html icon.user}</div>
@@ -73,14 +77,14 @@
       <div class="logo">{t('together')}</div>
       <div class="top-right"><button class="chip-btn" onclick={() => openSheet(GoalSheet)}>{t('setGoal')}</button>{@render addBtn()}</div>
     </header>
-    {#if S.me.friends.length > 1}
+    {#if me().friends.length > 1}
       <div class="fpick">
-        {#each S.me.friends as x (x.id)}<button class:on={x.id === f.id} onclick={() => pickFriend(x.id)}>{x.nickname}</button>{/each}
+        {#each me().friends as x (x.id)}<button class:on={x.id === f.id} onclick={() => pickFriend(x.id)}>{x.nickname}</button>{/each}
       </div>
     {/if}
     <WeekStrip day={S.day} today={S.today} onpick={(k) => (S.day = k)} />
     <section class="pair">
-      {@render person(t('me'), mine, S.me.kcal_goal, 'me')}
+      {@render person(t('me'), mine, me().kcal_goal, 'me')}
       <div class="chain">{@html icon.link}</div>
       {@render person(f.nickname, theirs, f.kcal_goal, 'them')}
     </section>
@@ -108,10 +112,11 @@
     {:else if reacts.length}
       <div class="list">
         {#each reacts as r, i (i)}
-          {@const from = r.from === S.me.id ? t('rx.fromMe') : t('rx.fromName', { name: friendOf(r.from)?.nickname || t('someone') })}
+          {@const from = r.from === me().id ? t('rx.fromMe') : t('rx.fromName', { name: friendOf(r.from)?.nickname || t('someone') })}
           {@const to = r.to ? t('rx.toName', { name: r.to.nickname }) : t('rx.toMe')}
+          {@const rx = reactionOf(r.kind)}
           <div class="mrow">
-            <Rx r={reactionOf(r.kind)} />
+            {#if rx}<Rx r={rx} />{/if}
             <div class="mtext"><b>{t('rx.line', { from, to, label: reactionLabel(r.kind) })}</b></div>
             <div class="mk">{hhmm(r.at)}</div>
           </div>

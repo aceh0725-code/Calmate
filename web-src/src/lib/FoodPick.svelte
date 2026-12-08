@@ -3,13 +3,15 @@
   kcal and macros for one serving fill in. `onpick(food)` also gets null when
   the name is typed over, so a stale pick is dropped.
 -->
-<script>
-  import { api } from '../api.js';
+<script lang="ts">
+  import { api } from '../api.ts';
+  import type { Food } from '../types.ts';
 
-  let { value = $bindable(''), placeholder = '', cls = '', maxlength = undefined, onpick } = $props();
-  let foods = $state([]);
+  interface Props { value?: string; placeholder?: string; cls?: string; maxlength?: number; onpick: (f: Food | null) => void }
+  let { value = $bindable(''), placeholder = '', cls = '', maxlength, onpick }: Props = $props();
+  let foods = $state<Food[]>([]);
   let open = $state(false);
-  let timer, seq = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined, seq = 0;
 
   function input() {
     onpick(null);
@@ -18,7 +20,7 @@
     if (!q) return (open = false);
     timer = setTimeout(async () => {
       const n = ++seq;
-      const r = await api('/foods?q=' + encodeURIComponent(q)).catch(() => []);
+      const r = await api<Food[]>('/foods?q=' + encodeURIComponent(q)).catch((): Food[] => []);
       if (n !== seq) return;
       foods = r;
       open = r.length > 0;
@@ -26,7 +28,7 @@
   }
 
   // pointerdown, not click: it lands before the input's blur hides the list.
-  function pick(e, f) {
+  function pick(e: Event, f: Food) {
     e.preventDefault();
     value = f.name;
     open = false;

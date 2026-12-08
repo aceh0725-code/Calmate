@@ -1,6 +1,7 @@
-<script>
-  import { t } from '../i18n.svelte.js';
-  let { close, name } = $props();
+<script lang="ts">
+  import { t } from '../i18n.svelte.ts';
+  import type { SheetProps } from '../sheet.svelte.ts';
+  let { close, name }: SheetProps<boolean> & { name: string } = $props();
 </script>
 
 <div class="form">

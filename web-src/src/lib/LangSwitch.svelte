@@ -1,10 +1,10 @@
 <!-- 한국어 · 中文 toggle; every screen follows at once. -->
-<script>
-  import { S } from '../store.svelte.js';
-  import { lang, setLang, LANGS } from '../i18n.svelte.js';
-  import { syncPush } from '../push.js';
+<script lang="ts">
+  import { S } from '../store.svelte.ts';
+  import { lang, setLang, LANGS } from '../i18n.svelte.ts';
+  import { syncPush } from '../push.ts';
 
-  let { after = null } = $props();
+  let { after }: { after?: () => void } = $props();
 </script>
 
 <div class="lang">

@@ -1,8 +1,9 @@
 <!-- The sticker, or while it's still being cut out, the photo in a white frame. -->
-<script>
-  import { stickerUrl, photoUrl } from '../api.js';
+<script lang="ts">
+  import { stickerUrl, photoUrl } from '../api.ts';
+  import type { Meal } from '../types.ts';
 
-  let { meal, img = $bindable() } = $props();
+  let { meal, img = $bindable() }: { meal: Meal; img?: HTMLImageElement } = $props();
   const cutting = $derived(Date.now() / 1000 - meal.created_at < 180);
 </script>
 

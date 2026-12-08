@@ -1,7 +1,7 @@
 <!-- Hash router (#/, #/friend, #/friends, #/history, #/report, #/meal/ID, #/capture[/ID]) and the sheets above it. -->
-<script>
-  import { S } from './store.svelte.js';
-  import { sheets, closeSheet } from './sheet.svelte.js';
+<script lang="ts">
+  import { S } from './store.svelte.ts';
+  import { sheets, closeSheet } from './sheet.svelte.ts';
   import SheetFrame from './lib/SheetFrame.svelte';
   import Login from './screens/Login.svelte';
   import Home from './screens/Home.svelte';
@@ -43,6 +43,6 @@
 
 {#each sheets as s (s.id)}
   <SheetFrame out={s.out} onclose={() => closeSheet(s.id)}>
-    <s.Comp {...s.props} close={(v) => closeSheet(s.id, v)} />
+    <s.Comp {...s.props} close={(v: unknown) => closeSheet(s.id, v)} />
   </SheetFrame>
 {/each}

@@ -1,7 +1,7 @@
 // Web Push: the phone subscribes through the service worker and gives the
 // server its endpoint. iPhone needs the app added to the home screen first.
-import { api } from './api.js';
-import { lang } from './i18n.svelte.js';
+import { api } from './api.ts';
+import { lang } from './i18n.svelte.ts';
 
 const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const ios = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -12,19 +12,19 @@ async function subscription() {
 }
 
 /** 'on' | 'off' | 'denied' | 'ios' (not on the home screen) | 'unsupported' */
-export async function pushState() {
+export async function pushState(): Promise<'on' | 'off' | 'denied' | 'ios' | 'unsupported'> {
   if (!supported()) return ios() ? 'ios' : 'unsupported';
   if (Notification.permission === 'denied') return 'denied';
   return Notification.permission === 'granted' && (await subscription()) ? 'on' : 'off';
 }
 
-const send = (sub) => api('/push/subscribe', { method: 'POST', json: { ...sub.toJSON(), lang: lang() } });
+const send = (sub: PushSubscription) => api('/push/subscribe', { method: 'POST', json: { ...sub.toJSON(), lang: lang() } });
 
 /** Must run from a tap: browsers only ask for permission on a user gesture. */
 export async function enablePush() {
   if ((await Notification.requestPermission()) !== 'granted') return false;
   const reg = await navigator.serviceWorker.ready;
-  const { key } = await api('/push/key');
+  const { key } = await api<{ key: string }>('/push/key');
   const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
   const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw }));
   await send(sub);

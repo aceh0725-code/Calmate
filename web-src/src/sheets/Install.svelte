@@ -1,9 +1,10 @@
 <!-- "Install as an app": Chrome-family browsers get a button, iPhone the Share → Add to Home Screen steps. -->
-<script>
-  import { icon } from '../ui.js';
-  import { t } from '../i18n.svelte.js';
+<script lang="ts">
+  import { icon } from '../ui.ts';
+  import { t } from '../i18n.svelte.ts';
+  import type { SheetProps } from '../sheet.svelte.ts';
 
-  let { close, ios } = $props();
+  let { close, ios }: SheetProps<'go' | 'later'> & { ios: boolean } = $props();
 </script>
 
 <div class="form install">

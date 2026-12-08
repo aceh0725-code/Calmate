@@ -3,14 +3,14 @@
 // No audio file to download. Off unless turned on in the menu; browsers only
 // allow sound after a tap, so a saved "on" starts at the first touch. It pauses
 // while the app is in the background.
-import { audio } from './sound.js';
+import { audio } from './sound.ts';
 
 const KEY = 'bgm';
 const BPM = 92;
 const EIGHTH = 60 / BPM / 2;
 const _ = '-'; // hold the previous note
 // Melody in eighth notes (MIDI numbers, null = rest), one array per bar.
-const MELODY = [
+const MELODY: (number | null | typeof _)[][] = [
   [76, 79, 81, 79, 76, null, 74, 76],
   [72, null, 69, 72, 76, _, _, null],
   [77, 76, 77, 81, 79, _, 76, null],
@@ -21,14 +21,15 @@ const MELODY = [
   [74, 76, 74, 71, 72, _, _, null],
 ];
 // Chord per bar: bass root, then the plucked triad.
-/** @type {[number, number[]][]} */
-const CHORDS = [[48, [60, 64, 67]], [45, [57, 60, 64]], [41, [57, 60, 65]], [43, [55, 59, 62]]];
-const hz = (m) => 440 * 2 ** ((m - 69) / 12);
+const CHORDS: [number, number[]][] = [[48, [60, 64, 67]], [45, [57, 60, 64]], [41, [57, 60, 65]], [43, [55, 59, 62]]];
+const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
 
-let ctx, out, echo, noise, timer, step = 0, next = 0;
+// Set up together on the first play().
+let ctx: AudioContext | undefined, out!: GainNode, echo!: DelayNode, noise!: AudioBuffer;
+let timer: ReturnType<typeof setInterval> | undefined, step = 0, next = 0;
 export const bgmOn = () => localStorage.getItem(KEY) !== '0'; // on unless turned off
 
-export function setBgm(on) {
+export function setBgm(on: boolean) {
   localStorage.setItem(KEY, on ? '1' : '0');
   on ? play() : stop();
 }
@@ -47,7 +48,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function play() {
-  if (!ctx) setup();
+  const ctx = setup();
   ctx.resume();
   out.gain.cancelScheduledValues(ctx.currentTime);
   out.gain.setTargetAtTime(0.28, ctx.currentTime, 0.6); // fade in
@@ -61,11 +62,12 @@ function stop() {
   if (!ctx) return;
   out.gain.setTargetAtTime(0, ctx.currentTime, 0.25);
   clearInterval(timer);
-  timer = null;
-  setTimeout(() => !bgmOn() && ctx.suspend(), 1200);
+  timer = undefined;
+  setTimeout(() => !bgmOn() && ctx?.suspend(), 1200);
 }
 
-function setup() {
+function setup(): AudioContext {
+  if (ctx) return ctx;
   ctx = audio(); // shared with the sound effects
   out = ctx.createGain();
   out.gain.value = 0;
@@ -81,10 +83,12 @@ function setup() {
   noise = ctx.createBuffer(1, ctx.sampleRate * 0.06, ctx.sampleRate);
   const d = noise.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+  return ctx;
 }
 
 /** Queues the notes of the next ~0.3 s (lookahead keeps timing steady). */
 function schedule() {
+  const ctx = setup();
   while (next < ctx.currentTime + 0.3) {
     const bar = (step >> 3) % MELODY.length, e = step & 7;
     const [root, triad] = CHORDS[bar % CHORDS.length];
@@ -102,16 +106,16 @@ function schedule() {
   }
 }
 
-function env(t, peak, decay) {
-  const g = ctx.createGain();
+function env(t: number, peak: number, decay: number) {
+  const g = setup().createGain();
   g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(peak, t + 0.006);
   g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
   return g;
 }
 
-function osc(type, f, t, len, dest) {
-  const o = ctx.createOscillator();
+function osc(type: OscillatorType, f: number, t: number, len: number, dest: AudioNode) {
+  const o = setup().createOscillator();
   o.type = type;
   o.frequency.value = f;
   o.connect(dest);
@@ -120,7 +124,7 @@ function osc(type, f, t, len, dest) {
 }
 
 /** Music box / marimba: a sine with a fast-fading bright overtone. */
-function chime(t, m, held) {
+function chime(t: number, m: number, held: number) {
   const decay = Math.max(0.7, held + 0.4);
   const g = env(t, 0.5, decay);
   g.connect(out);
@@ -131,21 +135,22 @@ function chime(t, m, held) {
   osc('sine', hz(m) * 4, t, 0.2, hi);
 }
 
-function bass(t, m) {
-  const lp = ctx.createBiquadFilter();
+function bass(t: number, m: number) {
+  const lp = setup().createBiquadFilter();
   lp.frequency.value = 500;
   const g = env(t, 0.55, 0.5);
   lp.connect(g).connect(out);
   osc('triangle', hz(m), t, 0.55, lp);
 }
 
-function pluck(t, m) {
+function pluck(t: number, m: number) {
   const g = env(t, 0.09, 0.28);
   g.connect(out);
   osc('triangle', hz(m), t, 0.3, g);
 }
 
-function shaker(t, level) {
+function shaker(t: number, level: number) {
+  const ctx = setup();
   const s = ctx.createBufferSource();
   s.buffer = noise;
   const hp = ctx.createBiquadFilter();

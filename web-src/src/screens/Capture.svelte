@@ -3,22 +3,23 @@
   The phone cuts the sticker out itself (client → laptop → NAS order); if it
   can't, the photo goes up alone and the server cuts it out.
 -->
-<script>
+<script lang="ts">
   import { onDestroy } from 'svelte';
-  import * as outbox from '../outbox.js';
-  import { S, refreshLocal, sync, friendOf, go } from '../store.svelte.js';
-  import { icon, toast, MEAL_KINDS, mealLabel, mealTypeNow, dayOf } from '../ui.js';
-  import { t } from '../i18n.svelte.js';
-  import { decodePhoto, takenAt } from '../photo.js';
-  import { sfx } from '../sound.js';
+  import * as outbox from '../outbox.ts';
+  import { S, refreshLocal, sync, friendOf, go } from '../store.svelte.ts';
+  import { icon, toast, MEAL_KINDS, mealLabel, mealTypeNow, dayOf } from '../ui.ts';
+  import { t } from '../i18n.svelte.ts';
+  import { decodePhoto, takenAt } from '../photo.ts';
+  import { sfx } from '../sound.ts';
   import Chips from '../lib/Chips.svelte';
   import FoodPick from '../lib/FoodPick.svelte';
+  import type { Food, Item, MealType } from '../types.ts';
 
-  let { forFriend } = $props(); // friend's user id, 0 for my own diary
+  let { forFriend }: { forFriend: number } = $props(); // friend's user id, 0 for my own diary
 
-  let video = $state(null);
-  let fileInput = $state(null);
-  let stream = null;
+  let video = $state<HTMLVideoElement>();
+  let fileInput = $state<HTMLInputElement>();
+  let stream: MediaStream | null = null;
   let nocam = $state(false);
   let gen = 0; // bumps on every (re)start so a late camera stream is dropped
 
@@ -34,7 +35,7 @@
       .then((s) => {
         if (my !== gen || shot) return s.getTracks().forEach((x) => x.stop());
         stream = s;
-        video.srcObject = s;
+        if (video) video.srcObject = s;
       })
       .catch(() => { if (my === gen) nocam = true; });
   }
@@ -45,13 +46,13 @@
   const close = () => (history.length > 1 ? history.back() : go('#/'));
 
   /** Long side ≤ 1024px JPEG (about 150KB) plus the bitmap for the cutout. */
-  async function shrink(source, w, hgt) {
+  async function shrink(source: CanvasImageSource, w: number, hgt: number) {
     const k = Math.min(1, 1024 / Math.max(w, hgt));
     const c = document.createElement('canvas');
     c.width = Math.round(w * k);
     c.height = Math.round(hgt * k);
-    c.getContext('2d').drawImage(source, 0, 0, c.width, c.height);
-    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
+    c.getContext('2d')!.drawImage(source, 0, 0, c.width, c.height);
+    const blob = await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('encode failed'))), 'image/jpeg', 0.85));
     return { blob, bitmap: await createImageBitmap(c) };
   }
 
@@ -62,7 +63,7 @@
   }
 
   async function fromFile() {
-    const f = fileInput.files[0];
+    const f = fileInput?.files?.[0];
     if (!f) return;
     try {
       const [bm, taken] = await Promise.all([decodePhoto(f), takenAt(f)]);
@@ -74,20 +75,20 @@
   }
 
   // Review: the photo, the cutout's progress, then the meal form like nosh's quick note.
-  let shot = $state(null); // { blob, photoUrl }
-  let stickerUrl = $state(null);
-  let sticker = null;
+  let shot = $state<{ blob: Blob; photoUrl: string } | null>(null);
+  let stickerUrl = $state<string | null>(null);
+  let sticker: Blob | null = null;
   let ready = $state(false);
   let saving = $state(false);
   let step = $state('cap.cutting');
   let failed = $state(false);
-  let ticker;
-  let type = $state('');
+  let ticker: ReturnType<typeof setInterval> | undefined;
+  let type = $state<MealType>('snack');
   let day = $state('');
-  let name = $state(''), kcal = $state(null), note = $state('');
-  let food = null; // picked from the nutrition DB
+  let name = $state(''), kcal = $state<number | null>(null), note = $state('');
+  let food: Food | null = null; // picked from the nutrition DB
 
-  async function review({ blob, bitmap, taken = null }) {
+  async function review({ blob, bitmap, taken = null }: { blob: Blob; bitmap: ImageBitmap; taken?: Date | null }) {
     gen++;
     stopCamera();
     shot = { blob, photoUrl: URL.createObjectURL(blob) };
@@ -100,8 +101,8 @@
     ticker = setInterval(() => { if (i < steps.length - 1) step = steps[++i]; }, 1600);
     const mine = shot;
     try {
-      const { makeSticker } = await import('../cutout.js'); // ~15MB WASM, loaded only here
-      const r = await Promise.race([makeSticker(bitmap), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 25000))]);
+      const { makeSticker } = await import('../cutout.ts'); // ~15MB WASM, loaded only here
+      const r = await Promise.race([makeSticker(bitmap), new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), 25000))]);
       if (!r) throw new Error('no food found');
       if (shot !== mine) return;
       sticker = r.blob;
@@ -118,7 +119,7 @@
 
   function retake() {
     clearInterval(ticker);
-    URL.revokeObjectURL(shot.photoUrl);
+    if (shot) URL.revokeObjectURL(shot.photoUrl);
     if (stickerUrl) URL.revokeObjectURL(stickerUrl);
     shot = null;
     stickerUrl = null;
@@ -130,17 +131,22 @@
     food = null;
   }
 
+  /** The typed food as one item; a DB pick brings its nutrients, scaled to the kcal typed. */
+  function item(label: string): Item {
+    const kc = +(kcal ?? 0) || 0;
+    if (!food) return { label, kcal: kc, grams: 0, food_id: null, carb: null, protein: null, fat: null, fiber: null, sugar: null, sodium: null };
+    // A changed kcal means a bigger or smaller portion: scale the rest with it.
+    const k = food.kcal ? kc / food.kcal : 1;
+    const of = (v: number | null) => (v == null ? null : Math.round(v * k * 10) / 10);
+    return { label, kcal: kc, food_id: food.id, grams: of(food.amount) ?? 0, carb: of(food.carb), protein: of(food.protein), fat: of(food.fat),
+      fiber: of(food.fiber), sugar: of(food.sugar), sodium: of(food.sodium) };
+  }
+
   async function save() {
+    if (!shot) return;
     saving = true;
     sfx('stick');
-    const items = name.trim() ? [{ label: name.trim(), grams: 0, kcal: +kcal || 0 }] : [];
-    if (food && items[0]) {
-      // A changed kcal means a bigger or smaller portion: scale the rest with it.
-      const k = food.kcal ? items[0].kcal / food.kcal : 1;
-      const of = (v) => v == null ? null : Math.round(v * k * 10) / 10;
-      Object.assign(items[0], { food_id: food.id, grams: of(food.amount), carb: of(food.carb), protein: of(food.protein), fat: of(food.fat),
-        fiber: of(food.fiber), sugar: of(food.sugar), sodium: of(food.sodium) });
-    }
+    const items = name.trim() ? [item(name.trim())] : [];
     await outbox.add({ day, meal_type: type, owner: forFriend || undefined, photo: shot.blob, sticker, items, note: note.trim() });
     go(forFriend ? '#/friend' : '#/');
     await refreshLocal();
@@ -151,7 +157,7 @@
 </script>
 
 <main class="capture">
-  <div class="cap-top">{forFriend ? t('cap.forFriend', { name: friendOf(forFriend)?.nickname }) : t('cap.title')}</div>
+  <div class="cap-top">{forFriend ? t('cap.forFriend', { name: friendOf(forFriend)?.nickname ?? '' }) : t('cap.title')}</div>
   <div class="stage">
     {#if !shot}
       <!-- svelte-ignore a11y_media_has_caption -->
@@ -178,7 +184,7 @@
     <div class="cap-bar">
       <button class="ibtn" aria-label={t('close')} onclick={close}>{@html icon.close}</button>
       <button class="shutter" aria-label={t('shoot')} onclick={shoot}></button>
-      <button class="ibtn" aria-label={t('album')} onclick={() => fileInput.click()}>{@html icon.album}</button>
+      <button class="ibtn" aria-label={t('album')} onclick={() => fileInput?.click()}>{@html icon.album}</button>
       <input type="file" accept="image/*,.heic,.heif,.avif" hidden bind:this={fileInput} onchange={fromFile} />
     </div>
   {:else}

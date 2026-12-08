@@ -2,18 +2,18 @@
   CalJimi-style account screen: id + password, or sign up with a nickname too.
   No email: a forgotten password is reset by the admin on the NAS.
 -->
-<script>
-  import { api } from '../api.js';
-  import { start } from '../store.svelte.js';
-  import { toast } from '../ui.js';
-  import { t } from '../i18n.svelte.js';
-  import { sfx } from '../sound.js';
+<script lang="ts">
+  import { start } from '../store.svelte.ts';
+  import { toast } from '../ui.ts';
+  import { t } from '../i18n.svelte.ts';
+  import { sfx } from '../sound.ts';
   import LangSwitch from '../lib/LangSwitch.svelte';
+  import { api, HttpError } from '../api.ts';
 
   let signingUp = $state(false);
   let id = $state(''), nick = $state(''), pw = $state('');
 
-  async function submit(e) {
+  async function submit(e: SubmitEvent) {
     e.preventDefault();
     const name = id.trim().toLowerCase();
     try {
@@ -28,7 +28,8 @@
       await start();
     } catch (err) {
       sfx('oops');
-      toast(err.status === 401 ? t('loginFail') : err.status === 409 ? t('su.taken') : err.status === 400 ? t('su.badId') : t('noServer'));
+      const status = err instanceof HttpError ? err.status : 0;
+      toast(status === 401 ? t('loginFail') : status === 409 ? t('su.taken') : status === 400 ? t('su.badId') : t('noServer'));
     }
   }
 </script>

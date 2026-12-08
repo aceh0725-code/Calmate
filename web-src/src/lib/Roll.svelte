@@ -2,12 +2,12 @@
   A number whose digits roll like an odometer from the value last shown under
   `key` (nosh-style: adding or deleting a meal, or changing day).
 -->
-<script module>
-  const rolled = new Map();
+<script module lang="ts">
+  const rolled = new Map<string, string>();
 </script>
 
-<script>
-  let { key, value } = $props();
+<script lang="ts">
+  let { key, value }: { key: string; value: number | string } = $props();
   const s = $derived(String(value));
   let shown = $state('');
 
@@ -22,7 +22,7 @@
     return () => { cancelAnimationFrame(a); cancelAnimationFrame(b); };
   });
 
-  const at = (d) => `translateY(${-(d === ' ' || d === undefined ? 10 : +d) * (100 / 11)}%)`;
+  const at = (d: string | undefined) => `translateY(${-(d === ' ' || d === undefined ? 10 : +d) * (100 / 11)}%)`;
 </script>
 
 <span class="roll" aria-label={s}>

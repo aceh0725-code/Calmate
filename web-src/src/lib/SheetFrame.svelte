@@ -1,7 +1,7 @@
 <!-- A bottom sheet: slides up on mount, down when `out`; a tap outside closes it. -->
-<script>
-  import { onMount } from 'svelte';
-  let { out, onclose, children } = $props();
+<script lang="ts">
+  import { onMount, type Snippet } from 'svelte';
+  let { out, onclose, children }: { out: boolean; onclose: () => void; children: Snippet } = $props();
   let on = $state(false);
   onMount(() => { requestAnimationFrame(() => (on = true)); });
 </script>

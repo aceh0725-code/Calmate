@@ -6,8 +6,15 @@
 import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import gpuWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
 
-async function open(model) {
-  if (await navigator.gpu?.requestAdapter().catch(() => null)) {
+// Only what this file uses of WebGPU and the worker scope (the DOM typings have neither).
+const gpu = (navigator as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
+const scope = self as unknown as {
+  onmessage: (e: MessageEvent<{ model: string; x: Float32Array; size: number }>) => void;
+  postMessage(msg: unknown, transfer?: Transferable[]): void;
+};
+
+async function open(model: string) {
+  if (await gpu?.requestAdapter().catch(() => null)) {
     try {
       const ort = await import('onnxruntime-web/webgpu');
       ort.env.wasm.wasmPaths = { wasm: gpuWasmUrl };
@@ -25,15 +32,15 @@ async function open(model) {
   return { ort, s: await ort.InferenceSession.create(model, { executionProviders: ['wasm'] }) };
 }
 
-let session;
-self.onmessage = async ({ data: { model, x, size } }) => {
+let session: Awaited<ReturnType<typeof open>> | undefined;
+scope.onmessage = async ({ data: { model, x, size } }) => {
   try {
     session ||= await open(model);
     const { ort, s } = session;
     const out = await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', x, [1, 3, size, size]) });
-    const m = new Float32Array(await out[s.outputNames[0]].getData());
-    self.postMessage({ m }, [m.buffer]);
+    const m = new Float32Array((await out[s.outputNames[0]].getData()) as Float32Array);
+    scope.postMessage({ m }, [m.buffer]);
   } catch (e) {
-    self.postMessage({ error: String(e) });
+    scope.postMessage({ error: String(e) });
   }
 };

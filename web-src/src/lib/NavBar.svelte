@@ -1,11 +1,11 @@
 <!-- Bottom bar: my diary, +, friends (red dot while a friend request waits). -->
-<script>
-  import { icon } from '../ui.js';
-  import { t } from '../i18n.svelte.js';
-  import { S } from '../store.svelte.js';
+<script lang="ts">
+  import { icon } from '../ui.ts';
+  import { t } from '../i18n.svelte.ts';
+  import { me } from '../store.svelte.ts';
 
-  let { active } = $props();
-  const dot = $derived(S.me.incoming.length > 0);
+  let { active }: { active: 'mine' | 'history' | 'friend' } = $props();
+  const dot = $derived(me().incoming.length > 0);
 </script>
 
 <nav class="bar">

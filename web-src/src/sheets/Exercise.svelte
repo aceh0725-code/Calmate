@@ -1,32 +1,34 @@
-<script>
-  import { api } from '../api.js';
-  import { S, dayData, loadDay } from '../store.svelte.js';
-  import { icon, toast } from '../ui.js';
-  import { t } from '../i18n.svelte.js';
-  import { sfx } from '../sound.js';
-  import { EXERCISES } from '../tools.js';
+<script lang="ts">
+  import { api } from '../api.ts';
+  import { S, dayData, loadDay, me } from '../store.svelte.ts';
+  import { icon, toast } from '../ui.ts';
+  import { t } from '../i18n.svelte.ts';
+  import { sfx } from '../sound.ts';
+  import { EXERCISES } from '../tools.ts';
   import Chips from '../lib/Chips.svelte';
+  import type { SheetProps } from '../sheet.svelte.ts';
+  import type { Exercise } from '../types.ts';
 
-  let { close } = $props();
+  let { close }: SheetProps = $props();
   let kind = $state('walk');
   let min = $state(30);
-  const list = $derived(dayData(S.me.id, S.day)?.exercises || []);
-  let gone = $state(new Set());
+  const list = $derived(dayData(me().id, S.day)?.exercises || []);
+  let gone = $state(new Set<number>());
 
-  async function remove(e) {
+  async function remove(e: Exercise) {
     gone = new Set(gone).add(e.id);
     await api(`/exercises/${e.id}`, { method: 'DELETE' }).catch(() => toast(t('saveFail')));
-    loadDay(S.me.id, S.day, true);
+    loadDay(me().id, S.day, true);
   }
 
-  async function submit(e) {
+  async function submit(e: SubmitEvent) {
     e.preventDefault();
     try {
-      const r = await api('/exercises', { method: 'POST', json: { day: S.day, kind, minutes: +min } });
+      const r = await api<{ kcal: number }>('/exercises', { method: 'POST', json: { day: S.day, kind, minutes: +min } });
       sfx('success');
       toast(t('ex.done', { kcal: r.kcal }));
       close();
-      loadDay(S.me.id, S.day, true);
+      loadDay(me().id, S.day, true);
     } catch {
       sfx('oops');
       toast(t('ex.bad'));

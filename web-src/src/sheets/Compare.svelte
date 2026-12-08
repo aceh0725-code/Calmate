@@ -1,15 +1,16 @@
 <!-- Two foods side by side, one serving each; the lighter value is marked. -->
-<script>
-  import { t } from '../i18n.svelte.js';
+<script lang="ts">
+  import { t } from '../i18n.svelte.ts';
   import FoodPick from '../lib/FoodPick.svelte';
+  import type { Food, Nutrients } from '../types.ts';
 
-  const NUTRIENTS = [['kcal', 'kcal'], ['carb', 'g'], ['protein', 'g'], ['fat', 'g'], ['fiber', 'g'], ['sugar', 'g'], ['sodium', 'mg']];
-  const r1 = (v) => (v == null ? '–' : Math.round(v * 10) / 10);
-  let a = $state(null), b = $state(null);
+  const NUTRIENTS: [keyof Nutrients, string][] = [['kcal', 'kcal'], ['carb', 'g'], ['protein', 'g'], ['fat', 'g'], ['fiber', 'g'], ['sugar', 'g'], ['sodium', 'mg']];
+  const r1 = (v: number | null) => (v == null ? '–' : Math.round(v * 10) / 10);
+  let a = $state<Food | null>(null), b = $state<Food | null>(null);
   let na = $state(''), nb = $state('');
   // Less is "better" except protein and fiber.
-  const win = (k) => {
-    const x = a[k], y = b[k];
+  const win = (k: keyof Nutrients) => {
+    const x = a?.[k], y = b?.[k];
     const more = k === 'protein' || k === 'fiber';
     return x == null || y == null || x === y ? 0 : (x < y) !== more ? 1 : 2;
   };

@@ -5,22 +5,22 @@ const MEAN = [0.485, 0.456, 0.406];
 const STD = [0.229, 0.224, 0.225];
 const IDLE_MS = 30000;
 
-let worker = null, idle = 0;
+let worker: Worker | null = null, idle: ReturnType<typeof setTimeout> | undefined;
 /** Runs the model in a worker that is terminated after 30 s idle (frees its WASM memory). */
-function infer(model, x) {
+function infer(model: string, x: Float32Array): Promise<Float32Array> {
   clearTimeout(idle);
-  worker ||= new Worker(new URL('./cutout-worker.js', import.meta.url), { type: 'module' });
+  const w = (worker ||= new Worker(new URL('./cutout-worker.ts', import.meta.url), { type: 'module' }));
   return new Promise((res, rej) => {
-    worker.onmessage = ({ data }) => {
+    w.onmessage = ({ data }: MessageEvent<{ m?: Float32Array; error?: string }>) => {
       idle = setTimeout(() => { worker?.terminate(); worker = null; }, IDLE_MS);
-      data.error ? rej(new Error(data.error)) : res(data.m);
+      data.error ? rej(new Error(data.error)) : res(data.m!);
     };
-    worker.onerror = (e) => { worker.terminate(); worker = null; rej(e); };
-    worker.postMessage({ model: new URL(model, location.href).href, x, size: IN }, [x.buffer]);
+    w.onerror = (e) => { w.terminate(); worker = null; rej(e); };
+    w.postMessage({ model: new URL(model, location.href).href, x, size: IN }, [x.buffer]);
   });
 }
 
-function canvas(w, h) {
+function canvas(w: number, h: number) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
@@ -28,9 +28,12 @@ function canvas(w, h) {
 }
 
 /** 320x320 foreground probability (0..1) for an image. */
-async function mask(img, model) {
+type Source = ImageBitmap | HTMLImageElement;
+const ctx2d = (c: HTMLCanvasElement, o?: CanvasRenderingContext2DSettings) => c.getContext('2d', o)!;
+
+async function mask(img: Source, model: string) {
   const c = canvas(IN, IN);
-  const g = c.getContext('2d', { willReadFrequently: true });
+  const g = ctx2d(c, { willReadFrequently: true });
   g.drawImage(img, 0, 0, IN, IN);
   const px = g.getImageData(0, 0, IN, IN).data;
   const n = IN * IN;
@@ -49,10 +52,10 @@ async function mask(img, model) {
 const EDGE = 0.35; // below this the sticker is fully transparent
 
 /** Zeroes foreground pieces smaller than 15% of the largest one (crumbs, stray reflections). */
-function dropSpecks(m) {
+function dropSpecks(m: Float32Array) {
   const lab = new Int32Array(m.length);
   const areas = [0];
-  const stack = [];
+  const stack: number[] = [];
   for (let s = 0; s < m.length; s++) {
     if (m[s] <= EDGE || lab[s]) continue;
     const id = areas.length;
@@ -60,7 +63,7 @@ function dropSpecks(m) {
     lab[s] = id;
     stack.push(s);
     while (stack.length) {
-      const p = stack.pop();
+      const p = stack.pop()!;
       area++;
       const x = p % IN;
       for (const q of [p - IN, p + IN, x ? p - 1 : -1, x < IN - 1 ? p + 1 : -1]) {
@@ -78,7 +81,7 @@ function dropSpecks(m) {
  * Cuts the food out of `img` (ImageBitmap/HTMLImageElement) and returns a
  * sticker: transparent background, white outline, long side `max` px.
  */
-export async function makeSticker(img, { model = '/models/u2netp.onnx', max = 512, outline = 0.035 } = {}) {
+export async function makeSticker(img: Source, { model = '/models/u2netp.onnx', max = 512, outline = 0.035 } = {}) {
   const t0 = performance.now();
   const m = await mask(img, model);
   const t1 = performance.now();
@@ -96,7 +99,7 @@ export async function makeSticker(img, { model = '/models/u2netp.onnx', max = 51
 
   // Soft-edged alpha mask at 320, sharpened around 0.5.
   const mc = canvas(IN, IN);
-  const mg = mc.getContext('2d');
+  const mg = ctx2d(mc);
   const md = mg.createImageData(IN, IN);
   for (let i = 0; i < IN * IN; i++) {
     md.data[i * 4 + 3] = Math.max(0, Math.min(255, ((m[i] - EDGE) / 0.3) * 255));
@@ -110,7 +113,7 @@ export async function makeSticker(img, { model = '/models/u2netp.onnx', max = 51
 
   // Food only.
   const food = canvas(ow, oh);
-  const fg = food.getContext('2d');
+  const fg = ctx2d(food);
   fg.imageSmoothingQuality = 'high';
   fg.drawImage(img, cx, cy, cw, ch, r, r, cw * scale, ch * scale);
   fg.globalCompositeOperation = 'destination-in';
@@ -118,14 +121,14 @@ export async function makeSticker(img, { model = '/models/u2netp.onnx', max = 51
 
   // White silhouette, stamped around a circle to form the outline.
   const sil = canvas(ow, oh);
-  const sg = sil.getContext('2d');
+  const sg = ctx2d(sil);
   sg.drawImage(food, 0, 0);
   sg.globalCompositeOperation = 'source-in';
   sg.fillStyle = '#fff';
   sg.fillRect(0, 0, ow, oh);
 
   const out = canvas(ow, oh);
-  const og = out.getContext('2d');
+  const og = ctx2d(out);
   for (let a = 0; a < 24; a++) {
     const t = (a / 24) * Math.PI * 2;
     og.drawImage(sil, Math.cos(t) * r, Math.sin(t) * r);
@@ -134,6 +137,7 @@ export async function makeSticker(img, { model = '/models/u2netp.onnx', max = 51
   og.drawImage(food, 0, 0);
 
   // iOS Safari can't encode WebP and silently gives PNG; both are fine for the server.
-  const blob = await new Promise((res) => out.toBlob(res, 'image/webp', 0.85));
+  const blob = await new Promise<Blob | null>((res) => out.toBlob(res, 'image/webp', 0.85));
+  if (!blob) return null;
   return { blob, width: ow, height: oh, inferMs: t1 - t0, totalMs: performance.now() - t0 };
 }

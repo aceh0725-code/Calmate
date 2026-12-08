@@ -2,11 +2,12 @@
   Week strip Mon..Sun around `day`; swipe changes week. `ratio(k)`, if given, is the
   share of the goal eaten that day, drawn as a ring round the date (red when over).
 -->
-<script>
-  import { t } from '../i18n.svelte.js';
-  import { parseDay, addDays, fmtDay } from '../ui.js';
+<script lang="ts">
+  import { dow } from '../i18n.svelte.ts';
+  import { parseDay, addDays, fmtDay } from '../ui.ts';
 
-  let { day, today, onpick, ratio = null } = $props();
+  interface Props { day: string; today: string; onpick: (day: string) => void; ratio?: (day: string) => number }
+  let { day, today, onpick, ratio }: Props = $props();
   const C = 2 * Math.PI * 16;
 
   const cells = $derived.by(() => {
@@ -19,8 +20,8 @@
     });
   });
 
-  let sx = null;
-  function up(e) {
+  let sx: number | null = null;
+  function up(e: PointerEvent) {
     if (sx == null) return;
     const dx = e.clientX - sx;
     sx = null;
@@ -33,7 +34,7 @@
 <div class="week" role="group" onpointerdown={(e) => (sx = e.clientX)} onpointerup={up}>
   {#each cells as c (c.k)}
     <button class="wd" class:sel={c.k === day} class:today={c.k === today} disabled={c.k > today} onclick={() => onpick(c.k)}>
-      <small>{t('dow')[c.x.getDay()]}</small>
+      <small>{dow()[c.x.getDay()]}</small>
       <b>{c.x.getDate()}{#if c.r}<span class="dring" class:over={c.r > 1}><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" stroke-dasharray="{Math.min(c.r, 1) * C} {C}" /></svg></span>{/if}</b>
     </button>
   {/each}

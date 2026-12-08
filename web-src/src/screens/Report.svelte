@@ -2,42 +2,46 @@
   Weekly report (nosh has one, CalJimi a daily one): the week's numbers, the
   carb/protein/fat split as a donut, and a few plain rule-based tips.
 -->
-<script module>
+<script module lang="ts">
   let keep = ''; // Monday shown, kept while away from the screen
 </script>
 
-<script>
-  import { S, rows, go } from '../store.svelte.js';
-  import { icon, parseDay, addDays, fmtDay } from '../ui.js';
-  import { t } from '../i18n.svelte.js';
+<script lang="ts">
+  import { S, rows, go, me } from '../store.svelte.ts';
+  import { icon, parseDay, addDays, fmtDay } from '../ui.ts';
+  import { t } from '../i18n.svelte.ts';
+  import type { HistoryRow } from '../types.ts';
 
-  const monOf = (k) => { const d = parseDay(k); return fmtDay(addDays(d, -((d.getDay() + 6) % 7))); };
+  const monOf = (k: string) => { const d = parseDay(k); return fmtDay(addDays(d, -((d.getDay() + 6) % 7))); };
   let week = $state(keep || monOf(S.day));
   $effect(() => { keep = week; });
   const thisWeek = $derived(monOf(S.today));
   const sun = $derived(fmtDay(addDays(parseDay(week), 6)));
   const data = $derived(rows(week, sun));
-  const move = (n) => { week = fmtDay(addDays(parseDay(week), 7 * n)); };
-  const goal = $derived(S.me.kcal_goal);
+  const move = (n: number) => { week = fmtDay(addDays(parseDay(week), 7 * n)); };
+  const goal = $derived(me().kcal_goal);
 
   const r = $derived.by(() => {
     const days = data ? [...data.values()] : [];
     const logged = days.filter((r) => r.kcal > 0);
     const n = logged.length || 1;
-    const sum = (k, list = logged) => list.reduce((a, r) => a + (r[k] || 0), 0);
+    type Num = Exclude<keyof HistoryRow, 'day'>;
+    const sum = (k: Num, list = logged) => list.reduce((a, r) => a + (r[k] || 0), 0);
     const avg = Math.round(sum('kcal') / n);
     const over = logged.filter((r) => r.kcal > goal).length;
     const burned = Math.round(sum('burned', days));
     const water = Math.round(sum('water_ml', days) / 7);
-    const ws = days.filter((r) => r.weight).map((r) => r.weight);
+    const ws = days.map((r) => r.weight).filter((w): w is number => !!w);
     const wDiff = ws.length > 1 ? Math.round((ws[ws.length - 1] - ws[0]) * 10) / 10 : null;
     // Share of energy from each macro (4 / 4 / 9 kcal per gram).
     const e = { carb: sum('carb') * 4, protein: sum('protein') * 4, fat: sum('fat') * 9 };
     const eAll = e.carb + e.protein + e.fat || 1;
-    const pct = (k) => Math.round((e[k] / eAll) * 100);
+    type Macro = keyof typeof e;
+    const MACROS: Macro[] = ['carb', 'protein', 'fat'];
+    const pct = (k: Macro) => Math.round((e[k] / eAll) * 100);
     const sodium = Math.round(sum('sodium') / n), sugar = Math.round(sum('sugar') / n), fiber = Math.round(sum('fiber') / n);
 
-    const tips = [];
+    const tips: string[] = [];
     if (logged.length < 4) tips.push(t('tip.log'));
     if (logged.length && avg > goal) tips.push(t('tip.over', { n: avg - goal }));
     if (logged.length >= 3 && avg < goal * 0.7) tips.push(t('tip.under'));
@@ -51,7 +55,7 @@
 
     const C = 2 * Math.PI * 40;
     let at = 0;
-    const arcs = ['carb', 'protein', 'fat'].map((k) => {
+    const arcs = MACROS.map((k) => {
       const len = (e[k] / eAll) * C;
       const a = { k, len, off: -at, C };
       at += len;
@@ -62,7 +66,7 @@
   const m = $derived(parseDay(week)), s2 = $derived(parseDay(sun));
 </script>
 
-{#snippet stat(label, v, unit)}<div><small>{label}</small><b class="pen">{v}</b><span>{unit}</span></div>{/snippet}
+{#snippet stat(label: string, v: string | number, unit: string)}<div><small>{label}</small><b class="pen">{v}</b><span>{unit}</span></div>{/snippet}
 
 <main class="history report">
   <header class="top">
@@ -100,7 +104,7 @@
         </svg>
       </div>
       <div class="legend">
-        {#each ['carb', 'protein', 'fat'] as k (k)}
+        {#each r.arcs as { k } (k)}
           <div><i class="d-{k}"></i>{t(k)}<b>{r.eAll > 1 ? r.pct(k) : 0}%</b></div>
         {/each}
         <small>{t('rep.per', { na: r.sodium, sugar: r.sugar, fiber: r.fiber })}</small>

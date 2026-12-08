@@ -2,15 +2,15 @@
   nosh-style home: week strip, spiral notebook card with today's total,
   two-column sticker grid with handwritten names, + pill at the bottom.
 -->
-<script>
-  import { api } from '../api.js';
-  import { S, dayData, loadDay, rows } from '../store.svelte.js';
-  import { openSheet } from '../sheet.svelte.js';
-  import { sfx } from '../sound.js';
-  import { budget, fasting, hm } from '../tools.js';
-  import { icon, kcalOf, nameOf, mealLabel, macro, toast, parseDay, addDays, fmtDay } from '../ui.js';
-  import { t } from '../i18n.svelte.js';
-  import { hold } from '../lib/hold.js';
+<script lang="ts">
+  import { api } from '../api.ts';
+  import { S, dayData, loadDay, rows, me } from '../store.svelte.ts';
+  import { openSheet } from '../sheet.svelte.ts';
+  import { sfx } from '../sound.ts';
+  import { budget, fasting, hm } from '../tools.ts';
+  import { icon, kcalOf, nameOf, mealLabel, macro, toast, parseDay, addDays, fmtDay } from '../ui.ts';
+  import { t } from '../i18n.svelte.ts';
+  import { hold } from '../lib/hold.ts';
   import NavBar from '../lib/NavBar.svelte';
   import WeekStrip from '../lib/WeekStrip.svelte';
   import Roll from '../lib/Roll.svelte';
@@ -22,21 +22,22 @@
   import CanEatSheet from '../sheets/CanEat.svelte';
   import CompareSheet from '../sheets/Compare.svelte';
   import FastSheet from '../sheets/Fast.svelte';
+  import type { Day, Meal, NutrientKey } from '../types.ts';
 
-  const uid = $derived(S.me.id);
+  const uid = $derived(me().id);
   const d = $derived(dayData(uid, S.day));
   $effect(() => { if (!d) loadDay(uid, S.day); });
   const local = $derived(S.local.filter((m) => m.day === S.day && (m.owner || uid) === uid));
   const meals = $derived(d?.meals || []);
   const total = $derived(Math.round((d?.total_kcal || 0) + local.reduce((a, m) => a + kcalOf(m), 0)));
-  const goal = $derived(S.me.kcal_goal);
+  const goal = $derived(me().kcal_goal);
 
   /** Share of the goal per day of the shown week: the loaded day if we have it, else the history totals. */
   const ratio = $derived.by(() => {
     const day = parseDay(S.day);
     const mon = addDays(day, -((day.getDay() + 6) % 7));
     const week = rows(fmtDay(mon), fmtDay(addDays(mon, 6)));
-    return (k) => (dayData(uid, k)?.total_kcal ?? week?.get(k)?.kcal ?? 0) / goal;
+    return (k: string) => (dayData(uid, k)?.total_kcal ?? week?.get(k)?.kcal ?? 0) / goal;
   });
 
   // The fasting countdown on the tool button moves every 30 s.
@@ -49,17 +50,20 @@
   });
   const plan = $derived(d && budget(d));
 
+  const MACROS: NutrientKey[] = ['carb', 'protein', 'fat'];
+
   const CUP = 250; // ml per cup
   /** Daily water goal: about 33 ml per kg of the latest weight (CalJimi does the same), else 2 L. */
-  const waterGoal = (d) => Math.min(3500, Math.max(1500, Math.round(((d.weight || d.last_weight || 0) * 33 || 2000) / CUP) * CUP));
+  const waterGoal = (d: Day) => Math.min(3500, Math.max(1500, Math.round(((d.weight || d.last_weight || 0) * 33 || 2000) / CUP) * CUP));
   const cups = $derived(d ? Math.round((d.water_ml || 0) / CUP) : 0);
 
-  async function putBody(json) {
+  async function putBody(json: { water_ml?: number; weight?: number }) {
     const day = d;
+    if (!day) return;
     const old = { water_ml: day.water_ml, weight: day.weight };
     Object.assign(day, json.weight === 0 ? { ...json, weight: null } : json);
     try {
-      Object.assign(day, await api(`/body/${day.day}`, { method: 'PUT', json }));
+      Object.assign(day, await api<Pick<Day, 'water_ml' | 'weight'>>(`/body/${day.day}`, { method: 'PUT', json }));
     } catch {
       Object.assign(day, old);
       toast(t('saveFail'));
@@ -67,15 +71,15 @@
   }
 
   async function weightSheet() {
-    const r = await openSheet(WeightSheet, { weight: d.weight });
+    const r = await openSheet(WeightSheet, { weight: d?.weight ?? null });
     if (r) putBody({ weight: r.weight });
   }
 
   // Long press: the page blurs, the sticker lifts, copy and delete float beside it.
-  let held = $state(null); // { m, r: DOMRect }
+  let held = $state<{ m: Meal; r: DOMRect } | null>(null);
   let sure = $state(false);
   let leaving = $state(false);
-  function lift(m, node) {
+  function lift(m: Meal, node: HTMLElement) {
     held = { m, r: node.getBoundingClientRect() };
     sure = false;
     leaving = false;
@@ -84,14 +88,16 @@
     leaving = true;
     setTimeout(() => (held = null), 200);
   }
-  const reload = () => loadDay(S.me.id, S.day, true);
+  const reload = () => loadDay(me().id, S.day, true);
   async function copy() {
+    if (!held) return;
     const m = held.m;
     drop();
     try { await api(`/meals/${m.id}/copy`, { method: 'POST' }); sfx('stick'); await reload(); } catch { sfx('oops'); toast(t('saveFail')); }
   }
   // Delete asks once more on the same button: tap again to really delete.
   async function del() {
+    if (!held) return;
     if (!sure) { sure = true; toast(t('delAgain')); return; }
     const m = held.m;
     drop();
@@ -115,13 +121,13 @@
   <path d="M18 4c22 18 26 40 10 60-10 13-8 32 6 50" stroke-dasharray="1 7"/><path d="M24 104l10 10 6-14"/></svg>`;
 </script>
 
-{#snippet cardBody(m)}
+{#snippet cardBody(m: Meal)}
   <div class="pic"><Sticker meal={m} />{#if m.note}<div class="memo pen">{m.note}</div>{/if}</div>
   <div class="name pen" class:dim={!nameOf(m)}>{nameOf(m) || mealLabel(m.meal_type)}</div>
   <div class="kcal">{m.items.length ? `${kcalOf(m)} kcal` : t('notEntered')}</div>
 {/snippet}
 
-{#snippet tool(cls, label, onclick, on = false)}
+{#snippet tool(cls: keyof typeof TOOL_ICONS, label: string, onclick: () => void, on = false)}
   <button class="tool {cls}" class:on {onclick}><i>{@html TOOL_ICONS[cls]}</i><span>{label}</span></button>
 {/snippet}
 
@@ -138,13 +144,13 @@
     <button class="book-label" onclick={() => openSheet(GoalSheet)}>{t('kcalLabel')}<i>{@html icon.chevron}</i></button>
     <div class="book-total pen" class:over={total > goal}><b><Roll key="home" value={total} /></b><span>/{goal}</span></div>
     <div class="book-macros">
-      {#each ['carb', 'protein', 'fat'] as k (k)}
+      {#each MACROS as k (k)}
         <span>{t(k)} <b>{meals.reduce((a, m) => a + macro(m, k), 0)}</b>g</span>
       {/each}
     </div>
     {#if meals.length || local.length}
       <div class="grid">
-        {#each local as m (m.id)}
+        {#each local as m (m.key)}
           <!-- Just saved: the sticker flies down onto the board. -->
           <div class="card local" class:fly={Date.now() - m.at < 1500}>
             <div class="pic">
@@ -166,7 +172,7 @@
     {/if}
   </section>
 
-  {#if d}
+  {#if d && plan}
     <!-- CalJimi-style: a half-ring gauge of what is left (goal − eaten + burned) and the helpers. -->
     <section class="plan">
       <div class="gauge">

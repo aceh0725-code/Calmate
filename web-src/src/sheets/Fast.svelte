@@ -1,19 +1,20 @@
-<script>
-  import { api } from '../api.js';
-  import { S, reloadMe } from '../store.svelte.js';
-  import { toast } from '../ui.js';
-  import { t } from '../i18n.svelte.js';
-  import { sfx } from '../sound.js';
-  import { fasting, hm, FASTS } from '../tools.js';
+<script lang="ts">
+  import { api } from '../api.ts';
+  import { reloadMe, me } from '../store.svelte.ts';
+  import { toast } from '../ui.ts';
+  import { t } from '../i18n.svelte.ts';
+  import { sfx } from '../sound.ts';
+  import { fasting, hm, FASTS } from '../tools.ts';
   import Chips from '../lib/Chips.svelte';
+  import type { SheetProps } from '../sheet.svelte.ts';
 
-  let { close } = $props();
+  let { close }: SheetProps = $props();
   const f = fasting();
-  let hours = $state(S.me.fast_hours);
+  let hours = $state(me().fast_hours);
   const C = 2 * Math.PI * 52;
-  const end = f && new Date((S.me.fast_start + S.me.fast_hours * 3600) * 1000);
+  const end = f ? new Date((me().fast_start! + me().fast_hours * 3600) * 1000) : null;
 
-  async function set(json) {
+  async function set(json: { fast: boolean; fast_hours?: number; tz?: number }) {
     try {
       await api('/me/settings', { method: 'PUT', json });
       await reloadMe();
@@ -25,9 +26,9 @@
   }
 </script>
 
-{#if f}
+{#if f && end}
   <div class="form center">
-    <h3>{t('fast.on', { h: S.me.fast_hours })}</h3>
+    <h3>{t('fast.on', { h: me().fast_hours })}</h3>
     <div class="fast-big"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="bg" /><circle cx="60" cy="60" r="52" class="fg" stroke-dasharray="{Math.min(1, f.done / f.goal) * C} {C}" /></svg></div>
     <b class="pen fast-time">{f.left ? hm(f.left) : t('fast.doneShort')}</b>
     <p class="hint">{f.left ? t('fast.until', { time: `${end.getHours()}:${String(end.getMinutes()).padStart(2, '0')}` }) : t('fast.done')}</p>

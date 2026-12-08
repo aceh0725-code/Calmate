@@ -1,12 +1,13 @@
 <!-- Search a food and see at once whether it fits in what is left today. -->
-<script>
-  import { S, dayData } from '../store.svelte.js';
-  import { t } from '../i18n.svelte.js';
-  import { budget } from '../tools.js';
+<script lang="ts">
+  import { S, dayData, me } from '../store.svelte.ts';
+  import { t } from '../i18n.svelte.ts';
+  import { budget } from '../tools.ts';
   import FoodPick from '../lib/FoodPick.svelte';
+  import type { Food } from '../types.ts';
 
-  const left = $derived(budget(dayData(S.me.id, S.day)).left);
-  let food = $state(null);
+  const left = $derived(budget(dayData(me().id, S.day)).left);
+  let food = $state<Food | null>(null);
   let k = $state(1);
   let name = $state('');
   const kcal = $derived(food ? Math.round(food.kcal * k) : 0);
@@ -30,7 +31,7 @@
         {/each}
       </div>
       <p class="hint">{food.name} {Math.round(food.amount * k)}{food.unit} · {kcal} kcal</p>
-      {#if food.sodium * k > 1000}<p class="warn">{t('can.salty', { mg: Math.round(food.sodium * k) })}</p>{/if}
+      {#if (food.sodium ?? 0) * k > 1000}<p class="warn">{t('can.salty', { mg: Math.round((food.sodium ?? 0) * k) })}</p>{/if}
       {#if after < 0 && kcal / 2 <= left}<p class="hint">{t('can.half')}</p>{/if}
     {/if}
   </div>

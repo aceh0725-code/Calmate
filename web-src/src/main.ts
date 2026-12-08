@@ -1,10 +1,10 @@
 import './style.css';
 import { mount } from 'svelte';
-import { api } from './api.js';
-import { S, start, sync, refresh } from './store.svelte.js';
-import { initBgm } from './bgm.js';
-import { initInstall } from './install.js';
-import { sfx } from './sound.js';
+import { api } from './api.ts';
+import { S, start, sync, refresh } from './store.svelte.ts';
+import { initBgm } from './bgm.ts';
+import { initInstall } from './install.ts';
+import { sfx } from './sound.ts';
 import App from './App.svelte';
 
 api.onAuthLost = () => { S.me = null; };
@@ -16,11 +16,11 @@ document.addEventListener('visibilitychange', () => document.visibilityState ===
 navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.type === 'push') { sfx('notify'); refresh(); } });
 // Every button gives a soft tick (the shutter has its own sound).
 document.addEventListener('pointerdown', (e) => {
-  const b = /** @type {Element} */ (e.target).closest?.('button');
+  const b = (e.target as Element).closest?.('button');
   if (b && !b.classList.contains('shutter')) sfx('tap');
 }, true);
 
-start().then(() => mount(App, { target: document.getElementById('app') }));
+start().then(() => mount(App, { target: document.getElementById('app')! }));
 initBgm();
 initInstall();
 

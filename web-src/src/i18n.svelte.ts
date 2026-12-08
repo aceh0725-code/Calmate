@@ -1,6 +1,6 @@
 // UI text in Korean and Simplified Chinese. The phone's language picks one;
 // the menu (and the login screen) can switch it, remembered per device.
-const L = {
+const L: Record<Lang, Record<string, string | string[]>> = {
   ko: {
     dow: ['일', '월', '화', '수', '목', '금', '토'],
     'meal.breakfast': '아침', 'meal.lunch': '점심', 'meal.dinner': '저녁', 'meal.snack': '간식',
@@ -147,22 +147,27 @@ const L = {
   },
 };
 
-export const LANGS = [['ko', '한국어'], ['zh', '中文']];
+export type Lang = 'ko' | 'zh';
+export const LANGS: [Lang, string][] = [['ko', '한국어'], ['zh', '中文']];
 
 // Reactive, so every screen re-renders in place when the language changes.
-const cur = $state({ lang: localStorage.getItem('lang') || ((navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'ko') });
+const cur = $state({ lang: (localStorage.getItem('lang') as Lang | null) || ((navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'ko') as Lang });
 document.documentElement.lang = cur.lang;
 
 export const lang = () => cur.lang;
 
-export function setLang(l) {
+export function setLang(l: Lang) {
   cur.lang = l;
   localStorage.setItem('lang', l);
   document.documentElement.lang = l;
 }
 
 /** t('key', {name}) → text in the current language (falls back to Korean). */
-export function t(key, vars) {
+export function t(key: string, vars?: Record<string, string | number>): string {
   const s = L[cur.lang][key] ?? L.ko[key] ?? key;
-  return vars && typeof s === 'string' ? s.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '') : s;
+  if (typeof s !== 'string') return key;
+  return vars ? s.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? '')) : s;
 }
+
+/** Short weekday names, Sunday first. */
+export const dow = () => L[cur.lang].dow as string[];

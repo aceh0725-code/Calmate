@@ -1,20 +1,21 @@
 <!-- Today's weight (0 clears it) and the target; resolves with { weight } for the day. -->
-<script>
-  import { api } from '../api.js';
-  import { S } from '../store.svelte.js';
-  import { toast } from '../ui.js';
-  import { t } from '../i18n.svelte.js';
+<script lang="ts">
+  import { api } from '../api.ts';
+  import { me } from '../store.svelte.ts';
+  import { toast } from '../ui.ts';
+  import { t } from '../i18n.svelte.ts';
+  import type { SheetProps } from '../sheet.svelte.ts';
 
-  let { close, weight } = $props();
-  let w = $state(weight ?? '');
-  let goal = $state(S.me.weight_goal ?? '');
+  let { close, weight }: SheetProps<{ weight: number }> & { weight: number | null } = $props();
+  let w = $state<number | ''>(weight ?? '');
+  let goal = $state<number | ''>(me().weight_goal ?? '');
 
-  function submit(e) {
+  function submit(e: SubmitEvent) {
     e.preventDefault();
     close({ weight: +w || 0 });
     const g = +goal || null;
-    if (g !== S.me.weight_goal) {
-      api('/me/settings', { method: 'PUT', json: { weight_goal: g || 0 } }).then(() => { S.me.weight_goal = g; }, () => toast(t('saveFail')));
+    if (g !== me().weight_goal) {
+      api('/me/settings', { method: 'PUT', json: { weight_goal: g || 0 } }).then(() => { me().weight_goal = g; }, () => toast(t('saveFail')));
     }
   }
 </script>

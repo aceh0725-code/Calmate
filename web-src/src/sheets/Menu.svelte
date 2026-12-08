@@ -1,7 +1,8 @@
 <script lang="ts">
   import { api } from '../api.ts';
   import { me } from '../store.svelte.ts';
-  import { openSheet } from '../sheet.svelte.ts';
+  import { openLazy } from '../sheet.svelte.ts';
+  import { SHEETS } from '../lazy.ts';
   import { toast } from '../toast.svelte.ts';
   import { t } from '../i18n.svelte.ts';
   import { pushState, enablePush, disablePush, dropPush } from '../push.ts';
@@ -9,7 +10,6 @@
   import { sfxOn, setSfx } from '../sound.ts';
   import { installed, installFromMenu } from '../install.ts';
   import LangSwitch from '../lib/LangSwitch.svelte';
-  import GoalSheet from './Goal.svelte';
   import type { SheetProps } from '../sheet.svelte.ts';
 
   let { close }: SheetProps = $props();
@@ -57,7 +57,7 @@
   <h3>{me().nickname}<small class="muted"> @{me().name}</small></h3>
   <p class="hint">{me().friends.length ? t('withFriends', { n: me().friends.length }) : t('noFriend')}</p>
   <button class="row" onclick={() => { close(); location.hash = '#/friends'; }}>{t('friendsMenu')}</button>
-  <button class="row" onclick={() => { close(); openSheet(GoalSheet); }}>{t('goalMenu')}</button>
+  <button class="row" onclick={() => { close(); openLazy(SHEETS.goal); }}>{t('goalMenu')}</button>
   <button class="row" onclick={togglePush}>{t('push.row')}{#if push}<span class="state {push}">{push === 'on' ? t('push.on') : t('push.off')}</span>{/if}</button>
   <button class="row" onclick={() => { bgm = !bgm; setBgm(bgm); }}>{t('bgm.row')}{@render state(bgm)}</button>
   <button class="row" onclick={() => { sfxState = !sfxState; setSfx(sfxState); }}>{t('sfx.row')}{@render state(sfxState)}</button>

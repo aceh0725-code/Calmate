@@ -8,12 +8,11 @@
 
 <script lang="ts">
   import { S, findMeal, loadDay, friendOf, me } from '../store.svelte.ts';
-  import { openSheet } from '../sheet.svelte.ts';
+  import { openLazy } from '../sheet.svelte.ts';
+  import { SHEETS } from '../lazy.ts';
   import { icon, kcalOf, nameOf, mealLabel, macro } from '../ui.ts';
   import { t } from '../i18n.svelte.ts';
   import Sticker from '../lib/Sticker.svelte';
-  import MoreSheet from '../sheets/More.svelte';
-  import EditSheet from '../sheets/Edit.svelte';
   import type { Meal, NutrientKey } from '../types.ts';
 
   let { id }: { id: number } = $props();
@@ -62,7 +61,7 @@
     <header class="top">
       <button class="ibtn" aria-label={t('back')} onclick={() => history.back()}>{@html icon.back}</button>
       <span class="top-title">{uid === me().id ? '' : t('whose', { name: friendOf(uid)?.nickname ?? '' })}{mealLabel(m.meal_type)}</span>
-      <button class="ibtn" aria-label={t('more')} onclick={() => openSheet(MoreSheet, { m, uid, day })}>{@html icon.more}</button>
+      <button class="ibtn" aria-label={t('more')} onclick={() => openLazy(SHEETS.more, { m, uid, day })}>{@html icon.more}</button>
     </header>
     <div class="ring"><Sticker meal={m} bind:img /></div>
     <h1 class="pen dname" class:dim={!name}>{name || t('noName')}</h1>
@@ -73,7 +72,7 @@
       {/each}
     </div>
     {#if m.note}<div class="memo big pen">{m.note}</div>{/if}
-    <button class="pill edit" onclick={() => openSheet(EditSheet, { m, uid, day })}><i>{@html icon.edit}</i>{t('edit')}</button>
+    <button class="pill edit" onclick={() => openLazy(SHEETS.edit, { m, uid, day })}><i>{@html icon.edit}</i>{t('edit')}</button>
   </main>
 {/if}
 

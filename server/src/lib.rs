@@ -261,6 +261,7 @@ pub fn router(state: AppState) -> Router {
         .route("/reactions", post(meals::react))
         .route("/body/{day}", put(body::set))
         .route("/history", get(body::history))
+        .route("/weights", get(body::weights))
         .route("/exercises", post(plan::add_exercise))
         .route("/exercises/{id}", delete(plan::drop_exercise))
         .route("/me/settings", put(plan::settings))

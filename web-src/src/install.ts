@@ -6,8 +6,8 @@
 // "Later" hides it for 3 days; the menu row works any time.
 import { toast } from './toast.svelte.ts';
 import { t } from './i18n.svelte.ts';
-import { openSheet } from './sheet.svelte.ts';
-import Install from './sheets/Install.svelte';
+import { openLazy } from './sheet.svelte.ts';
+import { SHEETS } from './lazy.ts';
 
 const LATER = 'installLater';
 // Chrome's install event, not in the DOM typings.
@@ -40,7 +40,7 @@ let open = false;
 async function offer(fromMenu = false) {
   if (open || installed()) return;
   open = true;
-  const r = await openSheet(Install, { ios: ios() });
+  const r = await openLazy(SHEETS.install, { ios: ios() });
   open = false;
   if (r === 'go') {
     const p = deferred;

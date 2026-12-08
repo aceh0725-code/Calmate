@@ -6,7 +6,8 @@
 <script lang="ts">
   import { api } from '../api.ts';
   import { S, dayData, loadDay, curFriend, friendOf, pickFriend, me } from '../store.svelte.ts';
-  import { openSheet } from '../sheet.svelte.ts';
+  import { openLazy } from '../sheet.svelte.ts';
+  import { SHEETS } from '../lazy.ts';
   import { icon, kcalOf, nameOf, mealLabel, macro, REACTIONS, reactionOf, reactionLabel } from '../ui.ts';
   import { toast } from '../toast.svelte.ts';
   import { t } from '../i18n.svelte.ts';
@@ -15,7 +16,6 @@
   import WeekStrip from '../lib/WeekStrip.svelte';
   import Sticker from '../lib/Sticker.svelte';
   import Rx from '../lib/Rx.svelte';
-  import GoalSheet from '../sheets/Goal.svelte';
   import type { Day } from '../types.ts';
   import type { ReactionKind } from '../ui.ts';
 
@@ -76,7 +76,7 @@
   <main class="friend">
     <header class="top">
       <div class="logo">{t('together')}</div>
-      <div class="top-right"><button class="chip-btn" onclick={() => openSheet(GoalSheet)}>{t('setGoal')}</button>{@render addBtn()}</div>
+      <div class="top-right"><button class="chip-btn" onclick={() => openLazy(SHEETS.goal)}>{t('setGoal')}</button>{@render addBtn()}</div>
     </header>
     {#if me().friends.length > 1}
       <div class="fpick">

@@ -5,7 +5,8 @@
 <script lang="ts">
   import { api } from '../api.ts';
   import { S, dayData, loadDay, rows, me } from '../store.svelte.ts';
-  import { openSheet } from '../sheet.svelte.ts';
+  import { openLazy } from '../sheet.svelte.ts';
+  import { SHEETS } from '../lazy.ts';
   import { sfx } from '../sound.ts';
   import { budget, fasting, hm } from '../tools.ts';
   import { icon, kcalOf, nameOf, mealLabel, macro, parseDay, addDays, fmtDay } from '../ui.ts';
@@ -16,13 +17,6 @@
   import WeekStrip from '../lib/WeekStrip.svelte';
   import Roll from '../lib/Roll.svelte';
   import Sticker from '../lib/Sticker.svelte';
-  import GoalSheet from '../sheets/Goal.svelte';
-  import MenuSheet from '../sheets/Menu.svelte';
-  import WeightSheet from '../sheets/Weight.svelte';
-  import ExerciseSheet from '../sheets/Exercise.svelte';
-  import CanEatSheet from '../sheets/CanEat.svelte';
-  import CompareSheet from '../sheets/Compare.svelte';
-  import FastSheet from '../sheets/Fast.svelte';
   import type { Day, Meal, NutrientKey } from '../types.ts';
 
   const uid = $derived(me().id);
@@ -72,7 +66,7 @@
   }
 
   async function weightSheet() {
-    const r = await openSheet(WeightSheet, { weight: d?.weight ?? null });
+    const r = await openLazy(SHEETS.weight, { weight: d?.weight ?? null });
     if (r) putBody({ weight: r.weight });
   }
 
@@ -137,12 +131,12 @@
     <div class="logo">calmate</div>
     <div class="top-right">
       <a class="ibtn" href="#/history" aria-label={t('hist.title')}>{@html icon.calendar}</a>
-      <button class="ibtn" aria-label={t('menu')} onclick={() => openSheet(MenuSheet)}>{@html icon.user}</button>
+      <button class="ibtn" aria-label={t('menu')} onclick={() => openLazy(SHEETS.menu)}>{@html icon.user}</button>
     </div>
   </header>
   <WeekStrip day={S.day} today={S.today} onpick={(k) => (S.day = k)} {ratio} />
   <section class="book">
-    <button class="book-label" onclick={() => openSheet(GoalSheet)}>{t('kcalLabel')}<i>{@html icon.chevron}</i></button>
+    <button class="book-label" onclick={() => openLazy(SHEETS.goal)}>{t('kcalLabel')}<i>{@html icon.chevron}</i></button>
     <div class="book-total pen" class:over={total > goal}><b><Roll key="home" value={total} /></b><span>/{goal}</span></div>
     <div class="book-macros">
       {#each MACROS as k (k)}
@@ -182,10 +176,10 @@
         <div class="gauge-side"><span>{t('plan.eaten')}<b>{plan.eaten}</b></span><span>{t('plan.burned')}<b>{plan.burned}</b></span></div>
       </div>
       <div class="tools">
-        {@render tool('ex', t('plan.ex'), () => openSheet(ExerciseSheet))}
-        {@render tool('can', t('plan.can'), () => openSheet(CanEatSheet))}
-        {@render tool('cmp', t('plan.cmp'), () => openSheet(CompareSheet))}
-        {@render tool('fast', fast ? (fast.left ? hm(fast.left) : t('fast.doneShort')) : t('plan.fast'), () => openSheet(FastSheet), !!fast)}
+        {@render tool('ex', t('plan.ex'), () => openLazy(SHEETS.exercise))}
+        {@render tool('can', t('plan.can'), () => openLazy(SHEETS.canEat))}
+        {@render tool('cmp', t('plan.cmp'), () => openLazy(SHEETS.compare))}
+        {@render tool('fast', fast ? (fast.left ? hm(fast.left) : t('fast.doneShort')) : t('plan.fast'), () => openLazy(SHEETS.fast), !!fast)}
       </div>
     </section>
 

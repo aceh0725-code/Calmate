@@ -8,6 +8,7 @@
 
 <script lang="ts">
   import { S, rows, go, me } from '../store.svelte.ts';
+  import { api } from '../api.ts';
   import { icon, parseDay, addDays, fmtDay } from '../ui.ts';
   import { t, dow } from '../i18n.svelte.ts';
   import NavBar from '../lib/NavBar.svelte';
@@ -42,11 +43,11 @@
   const y = (v: number) => H - (v / top) * H;
 
   /** CalJimi-style: first ever, now, target, and change so far. */
-  const all = $derived(rows('2000-01-01', S.today));
+  let wr = $state<{ first: number | null; last: number | null }>({ first: null, last: null });
+  api<typeof wr>('/weights').then((r) => (wr = r)).catch(() => {});
+  const wFirst = $derived(wr.first), wNow = $derived(wr.last);
   type Weighed = HistoryRow & { weight: number };
   const weighed = (r: HistoryRow): r is Weighed => !!r.weight;
-  const ws = $derived(all ? [...all.values()].filter(weighed) : []);
-  const wFirst = $derived(ws[0]?.weight), wNow = $derived(ws[ws.length - 1]?.weight);
   const wGoal = $derived(me().weight_goal);
   const r10 = (v: number) => Math.round(v * 10) / 10;
 
@@ -110,7 +111,7 @@
   </section>
   <section class="book">
     <div class="book-label">{t('hist.weight')}</div>
-    {#if ws.length || wGoal}
+    {#if wNow != null || wGoal}
       {@const d = wFirst != null && wNow != null ? r10(wNow - wFirst) : null}
       {@const left = wGoal && wNow ? r10(wNow - wGoal) : null}
       <div class="stats w5">

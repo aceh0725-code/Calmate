@@ -50,6 +50,21 @@ pub(crate) async fn set(State(st): State<AppState>, User(uid): User, Path(day): 
     Ok(Json(json!({ "water_ml": water, "weight": weight })))
 }
 
+/// My first and latest logged weight, for the history screen's weight summary
+/// (the history rows would need every day since the start).
+pub(crate) async fn weights(State(st): State<AppState>, User(uid): User) -> Result<Json<Value>, ApiError> {
+    let db = st.db();
+    let one = |order: &str| -> rusqlite::Result<Option<f64>> {
+        db.query_row(
+            &format!("SELECT weight FROM body_logs WHERE user_id = ?1 AND weight IS NOT NULL ORDER BY day {order} LIMIT 1"),
+            [uid],
+            |r| r.get(0),
+        )
+        .optional()
+    };
+    Ok(Json(json!({ "first": one("ASC")?, "last": one("DESC")? })))
+}
+
 #[derive(Deserialize)]
 pub(crate) struct Range {
     /// Whose history; defaults to the caller.

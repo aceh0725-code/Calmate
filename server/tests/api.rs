@@ -623,6 +623,13 @@ async fn water_weight_and_history() {
     assert_eq!(s, StatusCode::NOT_FOUND);
     let (s, _, _) = send(&t.app, req("GET", "/api/history?from=2026-12-31&to=2026-12-01", Some(&me), None)).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    // First and latest weight without the whole history.
+    send(&t.app, put(&me, "2026-12-02", json!({"weight": 63.2}))).await;
+    let (_, b, _) = send(&t.app, req("GET", "/api/weights", Some(&me), None)).await;
+    assert_eq!(json_of(&b), json!({"first": 63.2, "last": 61.5}));
+    let (_, b, _) = send(&t.app, req("GET", "/api/weights", Some(&fr), None)).await;
+    assert_eq!(json_of(&b), json!({"first": null, "last": null}));
 }
 
 #[test]

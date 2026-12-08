@@ -19,6 +19,14 @@ export function openSheet<C extends Component<any>>(
   });
 }
 
+/** openSheet for a sheet that is loaded on first use (see lazy.ts). */
+export async function openLazy<C extends Component<any>>(
+  load: () => Promise<{ default: C }>,
+  props: Omit<ComponentProps<C>, 'close'> = {} as Omit<ComponentProps<C>, 'close'>,
+) {
+  return openSheet((await load()).default, props);
+}
+
 export function closeSheet(id: number, value?: unknown) {
   const s = sheets.find((x) => x.id === id);
   if (!s || s.out) return;

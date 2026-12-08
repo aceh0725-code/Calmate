@@ -42,7 +42,11 @@
   }
 
   $effect(() => { if (video && !shot) startCamera(); });
-  onDestroy(() => { gen++; stopCamera(); clearInterval(ticker); if (shot) URL.revokeObjectURL(shot.photoUrl); });
+  onDestroy(() => {
+    gen++; stopCamera(); clearInterval(ticker);
+    if (shot) URL.revokeObjectURL(shot.photoUrl);
+    if (stickerUrl) URL.revokeObjectURL(stickerUrl);
+  });
 
   const close = () => (history.length > 1 ? history.back() : go('#/'));
 
@@ -54,7 +58,9 @@
     c.height = Math.round(hgt * k);
     c.getContext('2d')!.drawImage(source, 0, 0, c.width, c.height);
     const blob = await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('encode failed'))), 'image/jpeg', 0.85));
-    return { blob, bitmap: await createImageBitmap(c) };
+    const bitmap = await createImageBitmap(c);
+    c.width = c.height = 0; // frees the canvas memory now, not at the next GC
+    return { blob, bitmap };
   }
 
   async function shoot() {
@@ -68,7 +74,9 @@
     if (!f) return;
     try {
       const [bm, taken] = await Promise.all([decodePhoto(f), takenAt(f)]);
-      review({ ...(await shrink(bm, bm.width, bm.height)), taken });
+      // The full-size decode (12 MP ≈ 48 MB) goes as soon as the 1024px copy exists.
+      const small = await shrink(bm, bm.width, bm.height).finally(() => bm.close());
+      review({ ...small, taken });
     } catch {
       sfx('oops');
       toast(t('cap.badPhoto'));
@@ -103,7 +111,9 @@
     const mine = shot;
     try {
       const { makeSticker } = await import('../cutout.ts'); // ~15MB WASM, loaded only here
-      const r = await Promise.race([makeSticker(bitmap), new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), 25000))]);
+      const work = makeSticker(bitmap).finally(() => bitmap.close());
+      work.catch(() => {}); // after a timeout nobody waits for it any more
+      const r = await Promise.race([work, new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), 25000))]);
       if (!r) throw new Error('no food found');
       if (shot !== mine) return;
       sticker = r.blob;
@@ -114,6 +124,7 @@
       console.warn('on-device cutout failed, the server will do it', e);
       failed = true;
     }
+    bitmap.close(); // also when the cutout module failed to load (closing twice is fine)
     clearInterval(ticker);
     ready = true;
   }

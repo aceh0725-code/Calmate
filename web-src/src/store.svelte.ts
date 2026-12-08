@@ -20,7 +20,15 @@ export const S = $state({
 /** The signed-in user. Screens past the login only render while there is one. */
 export const me = (): Me => S.me!;
 
-/** `${uid}:${day}` -> /api/days response */
+/** Drops the oldest entries past `max`, except those `keep` wants (what is on screen). */
+function trim<K, V>(m: Map<K, V>, max: number, keep: (k: K) => boolean = () => false) {
+  for (const k of m.keys()) {
+    if (m.size <= max) return;
+    if (!keep(k)) m.delete(k);
+  }
+}
+
+/** `${uid}:${day}` -> /api/days response (the 40 last loaded; older ones load again when needed) */
 export const days = new SvelteMap<string, Day>();
 
 export const dayData = (uid: number, day: string) => days.get(`${uid}:${day}`);
@@ -33,7 +41,9 @@ export function loadDay(uid: number, day: string, force = false): Promise<void> 
   const p = api<Day>(`/days/${day}?user=${uid}`)
     .then((raw) => {
       const d = $state(raw); // deep, so a screen can change a field in place
+      days.delete(k); // re-insert: the map's order is oldest-used first
       days.set(k, d);
+      trim(days, 40, (key) => key.endsWith(':' + S.day));
       watchStickers(uid, day, d);
     })
     .catch((e) => console.warn('day load failed', e))

@@ -6,12 +6,12 @@
 <script lang="ts">
   import { api, HttpError } from '../api.ts';
   import { reloadMe, go, me } from '../store.svelte.ts';
-  import { openSheet } from '../sheet.svelte.ts';
+  import { openLazy } from '../sheet.svelte.ts';
+  import { SHEETS } from '../lazy.ts';
   import { icon } from '../ui.ts';
   import { toast } from '../toast.svelte.ts';
   import { t } from '../i18n.svelte.ts';
   import { sfx } from '../sound.ts';
-  import UnfriendSheet from '../sheets/Unfriend.svelte';
   import type { Friend } from '../types.ts';
   import type { Snippet } from 'svelte';
 
@@ -52,7 +52,7 @@
   const share = () => navigator.share({ text: t('fr.shareText', { code: me().code }) }).catch(() => {});
 
   async function unfriend(f: Friend) {
-    if (await openSheet(UnfriendSheet, { name: f.nickname })) act(() => api(`/friends/${f.id}`, { method: 'DELETE' }));
+    if (await openLazy(SHEETS.unfriend, { name: f.nickname })) act(() => api(`/friends/${f.id}`, { method: 'DELETE' }));
   }
 </script>
 

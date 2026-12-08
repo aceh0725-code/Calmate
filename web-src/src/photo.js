@@ -41,7 +41,7 @@ async function decodeHeif(file) {
     .then(([m, wasmBinary]) => new Promise((resolve, reject) => {
       // Emscripten fills in and returns the options object itself as the module.
       const lib = { wasmBinary, onRuntimeInitialized: () => resolve(lib), onAbort: reject };
-      (m.default ?? m)(lib);
+      /** @type {any} */ (m.default ?? m)(lib);
     }));
   heif.catch(() => { heif = null; }); // a failed download may be retried with the next photo
   const lib = await heif;
@@ -90,7 +90,7 @@ export async function takenAt(file) {
     if (!m) return null;
     const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
     // Ignore nonsense: the future, or older than a year.
-    return d <= new Date() && Date.now() - d < 366 * 864e5 ? d : null;
+    return d <= new Date() && Date.now() - d.getTime() < 366 * 864e5 ? d : null;
   } catch {
     return null;
   }

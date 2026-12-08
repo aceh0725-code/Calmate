@@ -149,17 +149,20 @@ const L = {
 
 export const LANGS = [['ko', '한국어'], ['zh', '中文']];
 
-export let lang = localStorage.getItem('lang') || ((navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'ko');
-document.documentElement.lang = lang;
+// Reactive, so every screen re-renders in place when the language changes.
+const cur = $state({ lang: localStorage.getItem('lang') || ((navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'ko') });
+document.documentElement.lang = cur.lang;
+
+export const lang = () => cur.lang;
 
 export function setLang(l) {
-  lang = l;
+  cur.lang = l;
   localStorage.setItem('lang', l);
   document.documentElement.lang = l;
 }
 
 /** t('key', {name}) → text in the current language (falls back to Korean). */
 export function t(key, vars) {
-  const s = L[lang][key] ?? L.ko[key] ?? key;
+  const s = L[cur.lang][key] ?? L.ko[key] ?? key;
   return vars && typeof s === 'string' ? s.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '') : s;
 }

@@ -7,7 +7,7 @@ let ctx, bus;
 
 export function audio() {
   if (!ctx) {
-    try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch {}
+    try { const n = /** @type {any} */ (navigator); if (n.audioSession) n.audioSession.type = 'ambient'; } catch {}
     ctx = new AudioContext();
   }
   if (ctx.state !== 'running' && document.visibilityState === 'visible') ctx.resume();
@@ -31,8 +31,13 @@ export function sfx(name) {
 
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
 
-/** A short tone: frequency may glide from `f` to `f2`; fast attack, exponential fade. */
-function tone(c, t, { f, f2, type = 'sine', peak = 0.3, len = 0.15, attack = 0.004 }) {
+/**
+ * A short tone: frequency may glide from `f` to `f2`; fast attack, exponential fade.
+ * @param {AudioContext} c
+ * @param {number} t
+ * @param {{ f: number, f2?: number, type?: OscillatorType, peak?: number, len?: number, attack?: number }} o
+ */
+function tone(c, t, { f, f2 = undefined, type = 'sine', peak = 0.3, len = 0.15, attack = 0.004 }) {
   const o = c.createOscillator(), g = c.createGain();
   o.type = type;
   o.frequency.setValueAtTime(f, t);
@@ -52,7 +57,7 @@ function bell(c, t, m, peak = 0.22, len = 0.6) {
 }
 
 let noise;
-function hiss(c, t, { len = 0.05, freq = 3000, q = 0.8, peak = 0.3, type = 'bandpass', f2 }) {
+function hiss(c, t, { len = 0.05, freq = 3000, q = 0.8, peak = 0.3, type = 'bandpass', f2 = undefined }) {
   if (!noise) {
     noise = c.createBuffer(1, c.sampleRate * 0.4, c.sampleRate);
     const d = noise.getChannelData(0);

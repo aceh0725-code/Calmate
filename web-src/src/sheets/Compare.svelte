@@ -1,0 +1,39 @@
+<!-- Two foods side by side, one serving each; the lighter value is marked. -->
+<script>
+  import { t } from '../i18n.svelte.js';
+  import FoodPick from '../lib/FoodPick.svelte';
+
+  const NUTRIENTS = [['kcal', 'kcal'], ['carb', 'g'], ['protein', 'g'], ['fat', 'g'], ['fiber', 'g'], ['sugar', 'g'], ['sodium', 'mg']];
+  const r1 = (v) => (v == null ? '–' : Math.round(v * 10) / 10);
+  let a = $state(null), b = $state(null);
+  let na = $state(''), nb = $state('');
+  // Less is "better" except protein and fiber.
+  const win = (k) => {
+    const x = a[k], y = b[k];
+    const more = k === 'protein' || k === 'fiber';
+    return x == null || y == null || x === y ? 0 : (x < y) !== more ? 1 : 2;
+  };
+</script>
+
+<div class="form">
+  <h3>{t('cmp.title')}</h3>
+  <div class="cmp-in">
+    <FoodPick bind:value={na} placeholder={t('cmp.a')} onpick={(f) => (a = f)} />
+    <b>VS</b>
+    <FoodPick bind:value={nb} placeholder={t('cmp.b')} onpick={(f) => (b = f)} />
+  </div>
+  <div class="cmp">
+    {#if !a || !b}
+      <p class="hint">{t('cmp.hint')}</p>
+    {:else}
+      <div class="cmp-row head"><span></span><b>{a.name}</b><b>{b.name}</b></div>
+      <div class="cmp-row"><span>{t('cmp.serving')}</span><i>{a.amount}{a.unit}</i><i>{b.amount}{b.unit}</i></div>
+      {#each NUTRIENTS as [k, unit] (k)}
+        <div class="cmp-row">
+          <span>{k === 'kcal' ? t('cmp.kcal') : t(k)}</span>
+          <i class:win={win(k) === 1}>{r1(a[k])}{unit}</i><i class:win={win(k) === 2}>{r1(b[k])}{unit}</i>
+        </div>
+      {/each}
+    {/if}
+  </div>
+</div>

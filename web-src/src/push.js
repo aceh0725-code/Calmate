@@ -1,7 +1,7 @@
 // Web Push: the phone subscribes through the service worker and gives the
 // server its endpoint. iPhone needs the app added to the home screen first.
 import { api } from './api.js';
-import { lang } from './i18n.js';
+import { lang } from './i18n.svelte.js';
 
 const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const ios = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -18,7 +18,7 @@ export async function pushState() {
   return Notification.permission === 'granted' && (await subscription()) ? 'on' : 'off';
 }
 
-const send = (sub) => api('/push/subscribe', { method: 'POST', json: { ...sub.toJSON(), lang } });
+const send = (sub) => api('/push/subscribe', { method: 'POST', json: { ...sub.toJSON(), lang: lang() } });
 
 /** Must run from a tap: browsers only ask for permission on a user gesture. */
 export async function enablePush() {

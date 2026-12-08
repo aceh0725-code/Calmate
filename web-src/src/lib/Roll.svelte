@@ -1,0 +1,32 @@
+<!--
+  A number whose digits roll like an odometer from the value last shown under
+  `key` (nosh-style: adding or deleting a meal, or changing day).
+-->
+<script module>
+  const rolled = new Map();
+</script>
+
+<script>
+  let { key, value } = $props();
+  const s = $derived(String(value));
+  let shown = $state('');
+
+  $effect(() => {
+    const to = s;
+    const old = String(rolled.get(key) ?? to).padStart(to.length, ' ').slice(-to.length);
+    rolled.set(key, to);
+    shown = old;
+    if (old === to) return;
+    let b = 0;
+    const a = requestAnimationFrame(() => (b = requestAnimationFrame(() => (shown = to))));
+    return () => { cancelAnimationFrame(a); cancelAnimationFrame(b); };
+  });
+
+  const at = (d) => `translateY(${-(d === ' ' || d === undefined ? 10 : +d) * (100 / 11)}%)`;
+</script>
+
+<span class="roll" aria-label={s}>
+  {#each [...s] as _, i (i)}
+    <span class="dg"><span class="strip" style:transform={at(shown.padStart(s.length, ' ')[i])}>{#each '0123456789 ' as d}<i>{d}</i>{/each}</span></span>
+  {/each}
+</span>

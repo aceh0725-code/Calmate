@@ -38,7 +38,7 @@
 | DB | SQLite (rusqlite, WAL, FTS5) | 사용자 2명. Postgres 컨테이너(100MB+)가 필요 없다 |
 | 이미지 | 폰에서 1024px로 줄여 업로드, 서버는 저장만 | J3455(AVX 없음)에 인코딩 부담을 주지 않는다 |
 | 실시간 | SSE(앱 열려 있을 때) + Web Push(닫혀 있을 때) | WebSocket보다 단순·가볍다. 아이폰은 iOS 16.4+ 홈 화면 추가 시 푸시 가능 |
-| 클라이언트 | 순수 JS(프레임워크 없음) + Vite 빌드 PWA, 폰에서 누끼(u2netp, onnxruntime-web) | 같은 화면 측정에서 번들·힙·갱신 속도 모두 가장 작다 |
+| 클라이언트 | Svelte 5 + Vite 빌드 PWA, 폰에서 누끼(u2netp, onnxruntime-web) | 화면이 15개를 넘어 순수 JS로는 관리가 어려워졌다 (아래 2026-12-09 결정) |
 | 컨테이너 | `scratch` + x86_64 musl 정적 바이너리, GitHub Actions → ghcr | 이미지 약 10MB |
 | AI 워커 | Rust 실행 파일 + llama.cpp b13045 CPU 빌드 | 벤치마크 결과: 사진당 평균 19초, 최대 4.2GB |
 
@@ -161,7 +161,7 @@ reactions(id, meal_id, from_user, kind /*응원|경고 등*/, created_at)
   - 커밋 작성자는 noreply 주소(`aceh0725-code@users.noreply.github.com`)만 쓴다. 공개 저장소이므로 개인 정보(메일, 비밀값, 사진)는 올리지 않는다.
   - 노트북 워커(Windows ARM64)는 노트북에서 직접 빌드한다.
 
-- **PWA 프레임워크 (2026-12-08)**: 순수 JS(프레임워크 없음). Vite는 빌드(압축·해시 파일명)와 개발 서버로만 쓴다.
+- **PWA 프레임워크 (2026-12-08, 2026-12-09에 Svelte로 바뀜)**: 순수 JS(프레임워크 없음). Vite는 빌드(압축·해시 파일명)와 개발 서버로만 쓴다.
   - 같은 오늘 화면(스티커 30개, 칼로리 링, 항목 편집)을 세 가지로 만들어 headless Edge(CDP)로 측정했다 (7회 중앙값).
 
     | | 번들 gz | 힙 | 항목 1000번 수정 |
@@ -172,6 +172,14 @@ reactions(id, meal_id, from_user, kind /*응원|경고 등*/, created_at)
 
   - 차이는 사진 메모리(256px 썸네일 30장 ≈ 6MB)보다 작지만, 화면이 6개 정도로 작아서 프레임워크 없이도 관리할 수 있다.
   - 규칙: 런타임 의존성 0개. 상태는 모듈 변수, 화면 갱신은 바뀐 노드만 직접 고친다. 스티커 드래그는 `pointermove`에서 `transform`만 바꾸고 손을 뗄 때 저장한다. 서비스 워커는 직접 작성하고, CI에서 번들 크기 예산을 검사한다.
+
+- **Svelte 5로 전환 (2026-12-09)**: 위 결정을 바꾼다.
+  - 이유: 화면 8개와 시트 11개, 약 3,000줄이 되면서 "바뀐 곳마다 `render()` 부르기"를 빠뜨리는 실수가 늘었다. 타입 검사도 넣고 싶었다.
+  - 방식: Svelte 5 runes. 상태는 `store.svelte.js`의 `S = $state({...})`이고, 날짜별 데이터는 `SvelteMap`에 깊은 `$state`로 둔다. 바뀌면 화면이 알아서 따라온다.
+  - 화면은 `screens/*.svelte`, 아래에서 올라오는 시트는 `sheets/*.svelte`, 공용 부품은 `lib/`에 둔다. 시트는 `openSheet(컴포넌트, props)`로 열고, 닫힐 때 값이 Promise로 돌아온다.
+  - 그대로 쓰는 것: api, outbox, photo(EXIF·HEIC), cutout, 효과음·BGM, push, 날짜·아이콘 도우미(`ui.js`), `style.css` 전체. 화면 구조와 클래스 이름은 그대로라서 CSS는 바꾸지 않았다.
+  - 타입 검사: `svelte-check`(JS + JSDoc, `checkJs`). `npm run build`가 먼저 검사하므로 오류가 있으면 빌드가 멈춘다. 전환하면서 기존 모듈의 타입 오류 몇 개를 JSDoc으로 고쳤다.
+  - 비용: 앱 JS가 79KB에서 154KB로, gzip으로는 30KB에서 58KB로 늘었다. 누끼 모델(수 MB)에 비하면 작다.
 
 - **친구 기능과 기록 규칙 (2026-12-08)**
   - **친구 권한은 전부.** 친구는 내 식사를 추가·수정·확정·삭제하고, 내 목표 칼로리도 바꿀 수 있다. 권한 검사는 "본인이거나 연결된 친구"다. 고친 사람은 `updated_by`로 남기고, 친구가 고치면 상대에게 알림을 보낸다.

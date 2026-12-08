@@ -5,7 +5,11 @@ export class HttpError extends Error {
   }
 }
 
-/** fetch('/api'+path); `json` sends a JSON body. 401 calls `onAuthLost`. */
+/**
+ * fetch('/api'+path); `json` sends a JSON body. 401 calls `onAuthLost`.
+ * @param {string} path
+ * @param {RequestInit & { json?: any }} [options]
+ */
 export async function api(path, { json, ...opt } = {}) {
   if (json !== undefined) {
     opt.body = JSON.stringify(json);
@@ -20,6 +24,9 @@ export async function api(path, { json, ...opt } = {}) {
   }
   return r.headers.get('content-type')?.includes('json') ? r.json() : null;
 }
+
+/** @type {(() => void) | null} */
+api.onAuthLost = null;
 
 export const photoUrl = (id) => `/api/meals/${id}/photo`;
 export const stickerUrl = (id) => `/api/meals/${id}/sticker`;

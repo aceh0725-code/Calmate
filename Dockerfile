@@ -1,10 +1,10 @@
-# PWA build: plain JS bundled by Vite, then gzip so the server sends small files.
+# PWA build: Svelte app bundled by Vite, then gzip so the server sends small files.
 FROM node:22-alpine AS web
 WORKDIR /w
 COPY web-src/package.json web-src/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web-src/ .
-RUN npx vite build \
+RUN npm run build \
  && find dist -type f \( -name '*.js' -o -name '*.css' -o -name '*.html' -o -name '*.svg' -o -name '*.wasm' -o -name '*.onnx' -o -name '*.webmanifest' \) -exec gzip -k -9 {} +
 
 # Static musl binary on an empty base image. Built for linux/amd64 (DS918+).

@@ -21,6 +21,7 @@ const MELODY = [
   [74, 76, 74, 71, 72, _, _, null],
 ];
 // Chord per bar: bass root, then the plucked triad.
+/** @type {[number, number[]][]} */
 const CHORDS = [[48, [60, 64, 67]], [45, [57, 60, 64]], [41, [57, 60, 65]], [43, [55, 59, 62]]];
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
 

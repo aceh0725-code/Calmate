@@ -1,36 +1,6 @@
-import { t } from './i18n.js';
+import { t } from './i18n.svelte.js';
 
-// Tiny DOM helpers and hand-drawn icons. No framework: screens rebuild their
-// small trees; images are reused through `img()` so they never flicker.
-
-export function h(tag, props, ...kids) {
-  const el = document.createElement(tag);
-  for (const k in props || {}) {
-    const v = props[k];
-    if (v == null || v === false) continue;
-    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else if (k === 'class') el.className = v;
-    else if (k === 'style') el.style.cssText = v;
-    else if (k === 'html') el.innerHTML = v;
-    else el.setAttribute(k, v === true ? '' : v);
-  }
-  for (const kid of kids.flat(9)) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
-  return el;
-}
-
-const imgs = new Map();
-/** One <img> per URL for the whole session: re-renders move it instead of re-decoding. */
-export function img(src, cls = '') {
-  let el = imgs.get(src);
-  if (!el) {
-    el = new Image();
-    el.decoding = 'async';
-    el.src = src;
-    imgs.set(src, el);
-  }
-  el.className = cls;
-  return el;
-}
+// Plain helpers shared by the Svelte screens: dates, meal sums, hand-drawn icons, toast.
 
 const S = (d, extra = '') =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ${extra}>${d}</svg>`;
@@ -68,79 +38,20 @@ export const REACTIONS = [
 ];
 export const reactionOf = (kind) => REACTIONS.find((r) => r.kind === kind);
 export const reactionLabel = (kind) => t('rx.' + kind);
-export const reactionIcon = (r) => h('span', { class: 'rx', style: `--c:${r.color}`, html: S(r.d) });
-
-/** Bottom bar: my diary, +, friends (red dot while a friend request waits). */
-export function navBar(active, dot) {
-  return h('nav', { class: 'bar' },
-    h('a', { class: `ibtn${active === 'mine' || active === 'history' ? ' on' : ''}`, href: '#/', 'aria-label': t('nav.mine'), html: icon.note }),
-    h('a', { class: 'plus', href: '#/capture', 'aria-label': t('nav.add'), html: icon.plus }),
-    h('a', { class: `ibtn${active === 'friend' ? ' on' : ''}${dot ? ' dot' : ''}`, href: '#/friend', 'aria-label': t('nav.friend'), html: icon.friends }));
-}
+export const reactionSvg = (r) => S(r.d);
 
 let toastTimer;
 export function toast(msg) {
   let t = document.getElementById('toast');
-  if (!t) document.body.append((t = h('div', { id: 'toast' })));
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'toast';
+    document.body.append(t);
+  }
   t.textContent = msg;
   t.classList.add('on');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('on'), 2200);
-}
-
-/** Bottom sheet; resolves when closed. `build(close)` returns the content. */
-export function sheet(build) {
-  return new Promise((resolve) => {
-    const close = (v) => {
-      wrap.classList.remove('on');
-      setTimeout(() => wrap.remove(), 220);
-      resolve(v);
-    };
-    const wrap = h('div', { class: 'sheet-wrap', onclick: (e) => e.target === wrap && close() },
-      h('div', { class: 'sheet' }, h('div', { class: 'grab' }), build(close)));
-    document.body.append(wrap);
-    requestAnimationFrame(() => wrap.classList.add('on'));
-  });
-}
-
-
-/**
- * Week strip Mon..Sun around `day`; swipe changes week. `ratio(k)`, if given, is the
- * share of the goal eaten that day, drawn as a ring round the date (red when over).
- */
-export function weekStrip(day, today, onPick, ratio) {
-  const d = parseDay(day);
-  const mon = addDays(d, -((d.getDay() + 6) % 7));
-  const cells = [];
-  for (let i = 0; i < 7; i++) {
-    const x = addDays(mon, i);
-    const k = fmtDay(x);
-    const future = k > today;
-    cells.push(h('button', {
-      class: `wd${k === day ? ' sel' : ''}${k === today ? ' today' : ''}`,
-      disabled: future,
-      onclick: () => onPick(k),
-    }, h('small', null, t('dow')[x.getDay()]), h('b', null, x.getDate(), dayRing(ratio?.(k)))));
-  }
-  const el = h('div', { class: 'week' }, cells);
-  let sx = null;
-  el.addEventListener('pointerdown', (e) => (sx = e.clientX));
-  el.addEventListener('pointerup', (e) => {
-    if (sx == null) return;
-    const dx = e.clientX - sx;
-    sx = null;
-    if (Math.abs(dx) < 50) return;
-    const k = fmtDay(addDays(parseDay(day), dx > 0 ? -7 : 7));
-    onPick(k > today ? today : k);
-  });
-  return el;
-}
-
-function dayRing(r) {
-  if (!r) return null;
-  const C = 2 * Math.PI * 16;
-  return h('span', { class: `dring${r > 1 ? ' over' : ''}`, html:
-    `<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" stroke-dasharray="${Math.min(r, 1) * C} ${C}"/></svg>` });
 }
 
 export const parseDay = (k) => new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10));
@@ -162,22 +73,3 @@ export function mealTypeNow(t = new Date()) {
 export const kcalOf = (m) => Math.round((m.items || []).reduce((t, i) => t + (i.kcal || 0), 0));
 export const nameOf = (m) => (m.items && m.items.length ? m.items.map((i) => i.label).join(', ') : '');
 export const macro = (m, k) => Math.round((m.items || []).reduce((t, i) => t + (i[k] || 0), 0));
-
-const rolled = new Map();
-/**
- * A number whose digits roll like an odometer from the value last shown under
- * `key` (nosh-style: adding or deleting a meal, or changing day).
- */
-export function roll(key, v) {
-  const s = String(v);
-  const old = String(rolled.get(key) ?? v).padStart(s.length, ' ').slice(-s.length);
-  rolled.set(key, v);
-  const at = (d) => `translateY(${-(d === ' ' ? 10 : +d) * (100 / 11)}%)`;
-  const strips = [...s].map((c, i) => {
-    const st = h('span', { class: 'strip' }, [...'0123456789 '].map((d) => h('i', null, d)));
-    st.style.transform = at(old[i]);
-    return { st, to: at(c) };
-  });
-  if (old !== s) requestAnimationFrame(() => requestAnimationFrame(() => strips.forEach(({ st, to }) => (st.style.transform = to))));
-  return h('span', { class: 'roll', 'aria-label': s }, strips.map(({ st }) => h('span', { class: 'dg' }, st)));
-}

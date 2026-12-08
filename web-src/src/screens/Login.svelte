@@ -1,0 +1,46 @@
+<!--
+  CalJimi-style account screen: id + password, or sign up with a nickname too.
+  No email: a forgotten password is reset by the admin on the NAS.
+-->
+<script>
+  import { api } from '../api.js';
+  import { start } from '../store.svelte.js';
+  import { toast } from '../ui.js';
+  import { t } from '../i18n.svelte.js';
+  import { sfx } from '../sound.js';
+  import LangSwitch from '../lib/LangSwitch.svelte';
+
+  let signingUp = $state(false);
+  let id = $state(''), nick = $state(''), pw = $state('');
+
+  async function submit(e) {
+    e.preventDefault();
+    const name = id.trim().toLowerCase();
+    try {
+      if (signingUp) {
+        const problem = !/^[a-z0-9_]{3,20}$/.test(name) ? 'su.badId' : !nick.trim() ? 'su.badNick' : pw.length < 8 ? 'su.shortPw' : null;
+        if (problem) return toast(t(problem));
+        await api('/signup', { method: 'POST', json: { name, nickname: nick.trim(), password: pw } });
+      } else {
+        await api('/login', { method: 'POST', json: { name, password: pw } });
+      }
+      signingUp = false;
+      await start();
+    } catch (err) {
+      sfx('oops');
+      toast(err.status === 401 ? t('loginFail') : err.status === 409 ? t('su.taken') : err.status === 400 ? t('su.badId') : t('noServer'));
+    }
+  }
+</script>
+
+<form class="login" onsubmit={submit}>
+  <div class="logo big">calmate</div>
+  <p class="pen sub">{t('tagline')}</p>
+  <input placeholder={t('loginId')} autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="20" bind:value={id} />
+  {#if signingUp}<input placeholder={t('nickname')} autocomplete="nickname" maxlength="20" bind:value={nick} />{/if}
+  <input placeholder={t('password')} type="password" autocomplete={signingUp ? 'new-password' : 'current-password'} bind:value={pw} />
+  <button class="pill">{signingUp ? t('signup') : t('start')}</button>
+  <button type="button" class="link" onclick={() => (signingUp = !signingUp)}>{signingUp ? t('haveAccount') : t('newHere')}</button>
+  {#if !signingUp}<p class="forgot">{t('forgot')}</p>{/if}
+  <LangSwitch />
+</form>

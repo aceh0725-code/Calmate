@@ -48,6 +48,9 @@ export const icon = {
   flame: S('<path d="M12 21c3.6 0 6-2.4 6-5.7 0-3.4-2.6-5.2-3.4-8.8-1.9 1.2-2.6 3.1-2.6 4.6-1-.7-1.6-1.9-1.6-3.3C8 9.6 6 12.3 6 15.3 6 18.6 8.4 21 12 21z" fill="currentColor" stroke="none"/>'),
   edit: S('<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>'),
   user: S('<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.2-3.7 4-5.6 7.5-5.6s6.3 1.9 7.5 5.6"/>'),
+  userPlus: S('<circle cx="10" cy="8.5" r="3.6"/><path d="M3.5 20c1.1-3.5 3.6-5.3 6.5-5.3 1.6 0 3 .5 4.2 1.5M18.5 13v6M15.5 16h6"/>'),
+  copy: S('<rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6.5a2 2 0 00-2-2h-7a2 2 0 00-2 2v7a2 2 0 002 2h2"/>'),
+  share: S('<path d="M12 15V4M8 7.5L12 4l4 3.5"/><path d="M6 11.5v6.5a2 2 0 002 2h8a2 2 0 002-2v-6.5"/>'),
   sparkle: S('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>'),
 };
 
@@ -63,6 +66,14 @@ export const REACTIONS = [
 export const reactionOf = (kind) => REACTIONS.find((r) => r.kind === kind);
 export const reactionLabel = (kind) => t('rx.' + kind);
 export const reactionIcon = (r) => h('span', { class: 'rx', style: `--c:${r.color}`, html: S(r.d) });
+
+/** Bottom bar: my diary, +, friends (red dot while a friend request waits). */
+export function navBar(active, dot) {
+  return h('nav', { class: 'bar' },
+    h('a', { class: `ibtn${active === 'mine' ? ' on' : ''}`, href: '#/', 'aria-label': t('nav.mine'), html: icon.note }),
+    h('a', { class: 'plus', href: '#/capture', 'aria-label': t('nav.add'), html: icon.plus }),
+    h('a', { class: `ibtn${active === 'friend' ? ' on' : ''}${dot ? ' dot' : ''}`, href: '#/friend', 'aria-label': t('nav.friend'), html: icon.friends }));
+}
 
 let toastTimer;
 export function toast(msg) {

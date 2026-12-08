@@ -1,6 +1,6 @@
 // Calmate service worker: the app shell works offline; the API never comes from cache.
 // Hashed build files, the font, the cutout model and WASM are immutable: cache-first.
-const CACHE = 'calmate-v1';
+const CACHE = 'calmate-v2';
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest', '/fonts/calmate-pen.woff2'])));
@@ -34,4 +34,29 @@ self.addEventListener('fetch', (e) => {
       return r;
     }).catch(() => caches.match('/')));
   }
+});
+
+// Web Push from the server: { title, body, url, tag }.
+self.addEventListener('push', (e) => {
+  const m = e.data?.json() || {};
+  e.waitUntil((async () => {
+    await self.registration.showNotification(m.title || 'calmate', {
+      body: m.body, tag: m.tag, data: { url: m.url || '#/' }, icon: '/icon-192.png', badge: '/icon-192.png',
+    });
+    // An open app refreshes itself (main.js).
+    for (const c of await clients.matchAll({ type: 'window' })) c.postMessage({ type: 'push' });
+  })());
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL('/' + (e.notification.data?.url || '#/'), location.origin).href;
+  e.waitUntil((async () => {
+    const [c] = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (c) {
+      await c.focus();
+      return c.navigate ? c.navigate(url) : null;
+    }
+    return clients.openWindow(url);
+  })());
 });

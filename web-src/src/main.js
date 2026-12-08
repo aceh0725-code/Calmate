@@ -1,12 +1,14 @@
 import './style.css';
 import { api } from './api.js';
-import { S, setRender, render, reloadMe, refreshLocal, sync, loadDay } from './store.js';
+import { S, setRender, render, reloadMe, refreshLocal, sync, loadDay, curFriend } from './store.js';
 import { dayOf } from './ui.js';
 import { loginScreen } from './screens/login.js';
 import { homeScreen } from './screens/home.js';
 import { friendScreen } from './screens/friend.js';
 import { detailScreen } from './screens/detail.js';
 import { captureScreen, stopCapture } from './screens/capture.js';
+import { friendsScreen } from './screens/friends.js';
+import { syncPush } from './push.js';
 
 const root = document.getElementById('app');
 let current = '';
@@ -17,8 +19,9 @@ function screen() {
   if (name !== 'capture') stopCapture();
   switch (name) {
     case 'friend': return friendScreen();
+    case 'friends': return friendsScreen();
     case 'meal': return detailScreen(+arg);
-    case 'capture': return captureScreen(arg === 'friend');
+    case 'capture': return captureScreen(arg ? +arg : 0);
     default: return homeScreen();
   }
 }
@@ -41,13 +44,20 @@ api.onAuthLost = () => {
 
 addEventListener('hashchange', render);
 addEventListener('online', sync);
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible' || !S.me) return;
+/** Pull what friends may have changed: requests, goals, both diaries. */
+async function refresh() {
+  if (!S.me) return;
   S.today = dayOf();
   sync();
+  await reloadMe().catch(() => {});
   loadDay(S.me.id, S.day, true);
-  if (S.me.friend) loadDay(S.me.friend.id, S.day, true);
-});
+  const f = curFriend();
+  if (f) loadDay(f.id, S.day, true);
+  render();
+}
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && refresh());
+// A push arrived while the app is open (see sw.js).
+navigator.serviceWorker?.addEventListener('message', (e) => e.data?.type === 'push' && refresh());
 
 export async function start() {
   try {
@@ -59,6 +69,7 @@ export async function start() {
   if (S.me) {
     await refreshLocal();
     sync();
+    syncPush();
   }
 }
 

@@ -1,14 +1,17 @@
 mod auth;
 mod cutout;
+mod friends;
 mod meals;
+mod push;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use axum::Router;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, patch, post, put};
+use axum::routing::{delete, get, patch, post, put};
 use rusqlite::{Connection, OptionalExtension};
 use tower_http::services::{ServeDir, ServeFile};
 
@@ -31,6 +34,10 @@ struct Inner {
     cutting: Mutex<()>,
     secure_cookie: bool,
     web_dir: PathBuf,
+    /// VAPID key pair that signs Web Push requests (created on first run).
+    vapid: push::Vapid,
+    /// Last push per (user, topic), to fold bursts (upload + patch) into one notification.
+    pushed: Mutex<HashMap<(i64, &'static str), i64>>,
 }
 
 impl AppState {
@@ -41,9 +48,9 @@ impl AppState {
 
 const SCHEMA: &str = "
 CREATE TABLE users(
-  id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE /* login id */, password_hash TEXT NOT NULL,
   kcal_goal INTEGER NOT NULL, created_at INTEGER NOT NULL,
-  friend_id INTEGER REFERENCES users(id) ON DELETE SET NULL);
+  nickname TEXT NOT NULL, code TEXT NOT NULL /* friend invite code */);
 CREATE TABLE sessions(
   token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   expires_at INTEGER NOT NULL);
@@ -68,17 +75,38 @@ CREATE TABLE reactions(
 CREATE INDEX reactions_to_day ON reactions(to_user, day);
 ";
 
+/// Friends, friend requests and push subscriptions (schema version 2).
+const FRIENDS: &str = "
+CREATE UNIQUE INDEX users_code ON users(code);
+CREATE TABLE friends(
+  a INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  b INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL, PRIMARY KEY(a, b), CHECK(a < b)) WITHOUT ROWID;
+CREATE INDEX friends_b ON friends(b);
+CREATE TABLE friend_requests(
+  id INTEGER PRIMARY KEY, from_user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  to_user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL, UNIQUE(from_user, to_user));
+CREATE INDEX friend_requests_to ON friend_requests(to_user);
+CREATE TABLE push_subs(
+  endpoint TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  p256dh TEXT NOT NULL, auth TEXT NOT NULL, lang TEXT NOT NULL, created_at INTEGER NOT NULL);
+CREATE INDEX push_subs_user ON push_subs(user_id);
+";
+
 /// Opens (and creates on first run) the data directory and database.
 pub fn open(cfg: &Config) -> Result<AppState, Box<dyn std::error::Error>> {
     let photos = cfg.data_dir.join("photos");
     let stickers = cfg.data_dir.join("stickers");
     std::fs::create_dir_all(&photos)?;
     std::fs::create_dir_all(&stickers)?;
-    let db = Connection::open(cfg.data_dir.join("calmate.db"))?;
+    let mut db = Connection::open(cfg.data_dir.join("calmate.db"))?;
     db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;")?;
     let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     if version == 0 {
-        db.execute_batch(&format!("BEGIN; {SCHEMA} PRAGMA user_version=1; COMMIT;"))?;
+        db.execute_batch(&format!("BEGIN; {SCHEMA} {FRIENDS} PRAGMA user_version=2; COMMIT;"))?;
+    } else if version == 1 {
+        migrate_v1(&mut db)?;
     }
     Ok(AppState(Arc::new(Inner {
         db: Mutex::new(db),
@@ -88,45 +116,76 @@ pub fn open(cfg: &Config) -> Result<AppState, Box<dyn std::error::Error>> {
         cutting: Mutex::new(()),
         secure_cookie: cfg.secure_cookie,
         web_dir: cfg.web_dir.clone(),
+        vapid: push::Vapid::load_or_create(&cfg.data_dir.join("vapid.key"))?,
+        pushed: Mutex::new(HashMap::new()),
     })))
 }
 
-pub fn add_user(state: &AppState, name: &str, password: &str, kcal_goal: i64) -> Result<(), Box<dyn std::error::Error>> {
-    let hash = auth::hash_password(password).map_err(|e| format!("{e:?}"))?;
-    state.db().execute(
-        "INSERT INTO users(name, password_hash, kcal_goal, created_at) VALUES(?1, ?2, ?3, ?4)",
-        (name, hash, kcal_goal, now()),
-    )?;
-    Ok(())
-}
-
-/// Makes `a` and `b` each other's friend. A previous partner of either is unpaired.
-pub fn pair(state: &AppState, a: &str, b: &str) -> Result<(), Box<dyn std::error::Error>> {
-    if a == b {
-        return Err("cannot pair a user with themselves".into());
-    }
-    let mut db = state.db();
+/// The trial release (v1) had one friend per user (`users.friend_id`) and no
+/// nickname or invite code. The old column stays but is no longer read.
+fn migrate_v1(db: &mut Connection) -> Result<(), Box<dyn std::error::Error>> {
     let tx = db.transaction()?;
-    let id = |n: &str| {
-        tx.query_row("SELECT id FROM users WHERE name = ?1", [n], |r| r.get::<_, i64>(0))
-            .optional()
-            .map_err(|e| e.to_string())?
-            .ok_or_else(|| format!("no such user: {n}"))
-    };
-    let (a, b) = (id(a)?, id(b)?);
-    tx.execute("UPDATE users SET friend_id = NULL WHERE friend_id IN (?1, ?2)", (a, b))?;
-    tx.execute("UPDATE users SET friend_id = ?2 WHERE id = ?1", (a, b))?;
-    tx.execute("UPDATE users SET friend_id = ?1 WHERE id = ?2", (a, b))?;
+    tx.execute_batch("ALTER TABLE users ADD COLUMN nickname TEXT NOT NULL DEFAULT ''; UPDATE users SET nickname = name;
+                      ALTER TABLE users ADD COLUMN code TEXT NOT NULL DEFAULT '';")?;
+    let ids = tx.prepare("SELECT id FROM users")?.query_map([], |r| r.get::<_, i64>(0))?.collect::<Result<Vec<_>, _>>()?;
+    for id in ids {
+        tx.execute("UPDATE users SET code = ?1 WHERE id = ?2", (friends::new_code(), id))?;
+    }
+    tx.execute_batch(FRIENDS)?;
+    tx.execute("INSERT INTO friends(a, b, created_at) SELECT id, friend_id, ?1 FROM users WHERE friend_id > id", [now()])?;
+    tx.execute_batch("UPDATE users SET friend_id = NULL; PRAGMA user_version=2;")?;
     tx.commit()?;
     Ok(())
 }
 
-/// Every user with their friend's name, ordered by name.
-pub fn friends(state: &AppState) -> Result<Vec<(String, Option<String>)>, Box<dyn std::error::Error>> {
+/// Login ids: 3-20 lowercase letters, digits or `_` (typed on phone keyboards in any language).
+pub(crate) fn valid_login(name: &str) -> bool {
+    (3..=20).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+}
+
+/// Creates a user (NAS command; the app has its own sign-up). The nickname starts as the login id.
+pub fn add_user(state: &AppState, name: &str, password: &str, kcal_goal: i64) -> Result<(), Box<dyn std::error::Error>> {
+    if !valid_login(name) {
+        return Err("login id must be 3-20 of a-z, 0-9, _".into());
+    }
+    if password.len() < 8 {
+        return Err("password must be at least 8 characters".into());
+    }
+    let hash = auth::hash_password(password).map_err(|e| format!("{e:?}"))?;
+    friends::insert_user(&state.db(), name, name, &hash, kcal_goal).map_err(|e| format!("{e:?}"))?;
+    Ok(())
+}
+
+/// Resets a forgotten password (NAS command) and signs the user out everywhere.
+pub fn set_password(state: &AppState, name: &str, password: &str) -> Result<(), Box<dyn std::error::Error>> {
+    if password.len() < 8 {
+        return Err("password must be at least 8 characters".into());
+    }
+    let hash = auth::hash_password(password).map_err(|e| format!("{e:?}"))?;
     let db = state.db();
-    let mut q = db.prepare("SELECT u.name, f.name FROM users u LEFT JOIN users f ON f.id = u.friend_id ORDER BY u.name")?;
-    let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
-    Ok(rows)
+    let uid: i64 = db
+        .query_row("SELECT id FROM users WHERE name = ?1", [name], |r| r.get(0))
+        .optional()?
+        .ok_or_else(|| format!("no such user: {name}"))?;
+    db.execute("UPDATE users SET password_hash = ?1 WHERE id = ?2", (hash, uid))?;
+    db.execute("DELETE FROM sessions WHERE user_id = ?1", [uid])?;
+    Ok(())
+}
+
+/// Every user as (login id, nickname, friends' login ids), ordered by login id.
+pub fn users(state: &AppState) -> Result<Vec<(String, String, Vec<String>)>, Box<dyn std::error::Error>> {
+    let db = state.db();
+    let mut q = db.prepare("SELECT id, name, nickname FROM users ORDER BY name")?;
+    let mut fq = db.prepare(
+        "SELECT u.name FROM friends f JOIN users u ON u.id = CASE WHEN f.a = ?1 THEN f.b ELSE f.a END
+         WHERE f.a = ?1 OR f.b = ?1 ORDER BY u.name",
+    )?;
+    let rows = q.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<Vec<_>, _>>()?;
+    let mut out = Vec::new();
+    for (id, name, nick) in rows {
+        out.push((name, nick, fq.query_map([id], |r| r.get(0))?.collect::<Result<_, _>>()?));
+    }
+    Ok(out)
 }
 
 /// `uid` may read and change `owner`'s data: it is their own, or `owner` is their friend.
@@ -135,14 +194,14 @@ pub(crate) fn check_access(db: &Connection, uid: i64, owner: i64) -> Result<(), 
     if uid == owner {
         return Ok(());
     }
-    let friend: Option<i64> = db.query_row("SELECT friend_id FROM users WHERE id = ?1", [uid], |r| r.get(0))?;
-    if friend == Some(owner) { Ok(()) } else { Err(ApiError::NotFound) }
+    if friends::are_friends(db, uid, owner)? { Ok(()) } else { Err(ApiError::NotFound) }
 }
 
 pub fn router(state: AppState) -> Router {
     let web = state.0.web_dir.clone();
     let api = Router::new()
         .route("/health", get(|| async { "ok" }))
+        .route("/signup", post(auth::signup))
         .route("/login", post(auth::login))
         .route("/logout", post(auth::logout))
         .route("/me", get(auth::me))
@@ -153,6 +212,13 @@ pub fn router(state: AppState) -> Router {
         .route("/meals/{id}/sticker", get(meals::sticker))
         .route("/days/{day}", get(meals::day))
         .route("/reactions", post(meals::react))
+        .route("/friends/requests", post(friends::request))
+        .route("/friends/requests/{id}", delete(friends::drop_request))
+        .route("/friends/requests/{id}/accept", post(friends::accept))
+        .route("/friends/{id}", delete(friends::unfriend))
+        .route("/push/key", get(push::key))
+        .route("/push/subscribe", post(push::subscribe))
+        .route("/push/unsubscribe", post(push::unsubscribe))
         .fallback(|| async { ApiError::NotFound })
         .with_state(state);
     Router::new()
@@ -168,6 +234,8 @@ fn now() -> i64 {
 pub(crate) enum ApiError {
     BadRequest(&'static str),
     Unauthorized,
+    /// The request clashes with what exists: login id taken, already friends, already asked.
+    Conflict(&'static str),
     NotFound,
     Internal(String),
 }
@@ -183,6 +251,7 @@ impl IntoResponse for ApiError {
         let (status, msg) = match self {
             ApiError::BadRequest(m) => (StatusCode::BAD_REQUEST, m.to_string()),
             ApiError::Unauthorized => (StatusCode::UNAUTHORIZED, "unauthorized".into()),
+            ApiError::Conflict(m) => (StatusCode::CONFLICT, m.to_string()),
             ApiError::NotFound => (StatusCode::NOT_FOUND, "not found".into()),
             ApiError::Internal(m) => {
                 eprintln!("internal error: {m}");

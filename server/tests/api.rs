@@ -12,7 +12,7 @@ struct T {
     web: std::path::PathBuf,
 }
 
-fn setup() -> T {
+async fn setup() -> T {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().join("data");
     let web = dir.path().join("web");
@@ -20,11 +20,35 @@ fn setup() -> T {
     std::fs::write(web.join("index.html"), "<!doctype html>calmate").unwrap();
     let cfg = calmate::Config { data_dir: data.clone(), web_dir: web.clone(), secure_cookie: false };
     let state = calmate::open(&cfg).unwrap();
-    calmate::add_user(&state, "me", "pw-me-123", 1800).unwrap();
+    calmate::add_user(&state, "mine", "pw-me-123", 1800).unwrap();
     calmate::add_user(&state, "friend", "pw-friend-123", 1500).unwrap();
     calmate::add_user(&state, "stranger", "pw-stranger-123", 2000).unwrap();
-    calmate::pair(&state, "me", "friend").unwrap();
-    T { app: calmate::router(state), _dir: dir, data, web }
+    let app = calmate::router(state);
+    let me = login(&app, "mine", "pw-me-123").await;
+    let fr = login(&app, "friend", "pw-friend-123").await;
+    befriend(&app, &me, &fr).await;
+    T { app, _dir: dir, data, web }
+}
+
+async fn me_of(app: &Router, cookie: &str) -> Value {
+    let (s, b, _) = send(app, req("GET", "/api/me", Some(cookie), None)).await;
+    assert_eq!(s, StatusCode::OK);
+    json_of(&b)
+}
+
+/// `a` enters `b`'s invite code and `b` accepts.
+async fn befriend(app: &Router, a: &str, b: &str) {
+    let code = me_of(app, b).await["code"].as_str().unwrap().to_string();
+    let (s, _, _) = send(app, req("POST", "/api/friends/requests", Some(a), Some(json!({"code": code})))).await;
+    assert_eq!(s, StatusCode::CREATED);
+    let id = me_of(app, b).await["incoming"][0]["id"].as_i64().unwrap();
+    let (s, _, _) = send(app, req("POST", &format!("/api/friends/requests/{id}/accept"), Some(b), None)).await;
+    assert_eq!(s, StatusCode::NO_CONTENT);
+}
+
+async fn signup(app: &Router, name: &str, nickname: &str, pw: &str) -> (StatusCode, Option<String>) {
+    let (s, _, h) = send(app, req("POST", "/api/signup", None, Some(json!({"name": name, "nickname": nickname, "password": pw})))).await;
+    (s, h.get(header::SET_COOKIE).map(|c| c.to_str().unwrap().split(';').next().unwrap().to_string()))
 }
 
 async fn send(app: &Router, req: Request<Body>) -> (StatusCode, Vec<u8>, header::HeaderMap) {
@@ -96,7 +120,7 @@ fn json_of(b: &[u8]) -> Value {
 
 #[tokio::test]
 async fn health_and_auth_required() {
-    let t = setup();
+    let t = setup().await;
     assert_eq!(send(&t.app, req("GET", "/api/health", None, None)).await.0, StatusCode::OK);
     assert_eq!(send(&t.app, req("GET", "/api/me", None, None)).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(send(&t.app, req("GET", "/api/me", Some("sid=bogus"), None)).await.0, StatusCode::UNAUTHORIZED);
@@ -104,17 +128,17 @@ async fn health_and_auth_required() {
 
 #[tokio::test]
 async fn login_me_logout() {
-    let t = setup();
-    let (s, _, _) = send(&t.app, req("POST", "/api/login", None, Some(json!({"name": "me", "password": "wrong"})))).await;
+    let t = setup().await;
+    let (s, _, _) = send(&t.app, req("POST", "/api/login", None, Some(json!({"name": "mine", "password": "wrong"})))).await;
     assert_eq!(s, StatusCode::UNAUTHORIZED);
     let (s, _, _) = send(&t.app, req("POST", "/api/login", None, Some(json!({"name": "nobody", "password": "x"})))).await;
     assert_eq!(s, StatusCode::UNAUTHORIZED);
 
-    let c = login(&t.app, "me", "pw-me-123").await;
+    let c = login(&t.app, "mine", "pw-me-123").await;
     let (s, b, _) = send(&t.app, req("GET", "/api/me", Some(&c), None)).await;
     assert_eq!(s, StatusCode::OK);
     let me = json_of(&b);
-    assert_eq!(me["name"], "me");
+    assert_eq!(me["name"], "mine");
     assert_eq!(me["kcal_goal"], 1800);
 
     assert_eq!(send(&t.app, req("POST", "/api/logout", Some(&c), None)).await.0, StatusCode::NO_CONTENT);
@@ -123,8 +147,8 @@ async fn login_me_logout() {
 
 #[tokio::test]
 async fn meal_lifecycle() {
-    let t = setup();
-    let c = login(&t.app, "me", "pw-me-123").await;
+    let t = setup().await;
+    let c = login(&t.app, "mine", "pw-me-123").await;
 
     let (s, b, _) = send(&t.app, upload(&c, "2026-12-07")).await;
     assert_eq!(s, StatusCode::CREATED, "{}", String::from_utf8_lossy(&b));
@@ -178,8 +202,8 @@ async fn meal_lifecycle() {
 
 #[tokio::test]
 async fn strangers_cannot_touch_each_others_meals() {
-    let t = setup();
-    let me = login(&t.app, "me", "pw-me-123").await;
+    let t = setup().await;
+    let me = login(&t.app, "mine", "pw-me-123").await;
     let st = login(&t.app, "stranger", "pw-stranger-123").await;
     let (_, b, _) = send(&t.app, upload(&me, "2026-12-07")).await;
     let id = json_of(&b)["id"].as_i64().unwrap();
@@ -200,20 +224,19 @@ async fn strangers_cannot_touch_each_others_meals() {
     let (_, b, _) = send(&t.app, req("GET", "/api/days/2026-12-07", Some(&st), None)).await;
     assert!(json_of(&b)["meals"].as_array().unwrap().is_empty());
     // The stranger has no friend.
-    let (_, b, _) = send(&t.app, req("GET", "/api/me", Some(&st), None)).await;
-    assert!(json_of(&b)["friend"].is_null());
+    assert_eq!(me_of(&t.app, &st).await["friends"], json!([]));
 }
 
 #[tokio::test]
 async fn paired_friend_can_do_everything() {
-    let t = setup();
-    let me = login(&t.app, "me", "pw-me-123").await;
+    let t = setup().await;
+    let me = login(&t.app, "mine", "pw-me-123").await;
     let fr = login(&t.app, "friend", "pw-friend-123").await;
     let me_v = json_of(&send(&t.app, req("GET", "/api/me", Some(&me), None)).await.1);
     let fr_v = json_of(&send(&t.app, req("GET", "/api/me", Some(&fr), None)).await.1);
     let (my_id, fr_id) = (me_v["id"].as_i64().unwrap(), fr_v["id"].as_i64().unwrap());
-    assert_eq!(me_v["friend"], json!({"id": fr_id, "name": "friend", "kcal_goal": 1500}));
-    assert_eq!(fr_v["friend"]["id"], json!(my_id));
+    assert_eq!(me_v["friends"], json!([{"id": fr_id, "nickname": "friend", "kcal_goal": 1500}]));
+    assert_eq!(fr_v["friends"][0]["id"], json!(my_id));
 
     // Friend adds a meal to my diary; it is mine, last touched by the friend.
     let (s, b, _) = send(&t.app, upload_for(&fr, "2026-12-07", Some(my_id))).await;
@@ -253,8 +276,8 @@ async fn paired_friend_can_do_everything() {
 
 #[tokio::test]
 async fn friends_react_strangers_cannot() {
-    let t = setup();
-    let me = login(&t.app, "me", "pw-me-123").await;
+    let t = setup().await;
+    let me = login(&t.app, "mine", "pw-me-123").await;
     let fr = login(&t.app, "friend", "pw-friend-123").await;
     let st = login(&t.app, "stranger", "pw-stranger-123").await;
     let my_id = json_of(&send(&t.app, req("GET", "/api/me", Some(&me), None)).await.1)["id"].as_i64().unwrap();
@@ -273,27 +296,166 @@ async fn friends_react_strangers_cannot() {
     assert!(json_of(&b)["reactions"].as_array().unwrap().is_empty(), "reactions belong to their day");
 }
 
-#[test]
-fn pair_replaces_previous_partner() {
+#[tokio::test]
+async fn sign_up_in_the_app() {
+    let t = setup().await;
+    let (s, c) = signup(&t.app, "new_one", "  새 친구 ", "password-1").await;
+    assert_eq!(s, StatusCode::CREATED);
+    let me = me_of(&t.app, &c.unwrap()).await;
+    assert_eq!((me["name"].clone(), me["nickname"].clone(), me["kcal_goal"].clone()), (json!("new_one"), json!("새 친구"), json!(1800)));
+    let code = me["code"].as_str().unwrap();
+    assert!(code.len() == 6 && code.bytes().all(|b| b"ABCDEFGHJKMNPQRSTUVWXYZ23456789".contains(&b)), "{code}");
+    assert_eq!(me["friends"], json!([]));
+    login(&t.app, "new_one", "password-1").await;
+
+    assert_eq!(signup(&t.app, "new_one", "x", "password-1").await.0, StatusCode::CONFLICT);
+    for (name, nick, pw) in [("Upper", "x", "password-1"), ("ab", "x", "password-1"), ("한글", "x", "password-1"), ("okname", " ", "password-1"), ("okname", "x", "short")] {
+        assert_eq!(signup(&t.app, name, nick, pw).await, (StatusCode::BAD_REQUEST, None), "{name} {nick} {pw}");
+    }
+}
+
+#[tokio::test]
+async fn friend_requests_need_the_receivers_ok() {
+    let t = setup().await;
+    let st = login(&t.app, "stranger", "pw-stranger-123").await;
+    let me = login(&t.app, "mine", "pw-me-123").await;
+    let (my_code, my_id) = { let v = me_of(&t.app, &me).await; (v["code"].as_str().unwrap().to_string(), v["id"].as_i64().unwrap()) };
+    let ask = |c: &str, code: &str| req("POST", "/api/friends/requests", Some(c), Some(json!({"code": code})));
+
+    assert_eq!(send(&t.app, ask(&st, "ZZZZZZ")).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(send(&t.app, ask(&me, &my_code)).await.0, StatusCode::BAD_REQUEST);
+    let fr = login(&t.app, "friend", "pw-friend-123").await;
+    assert_eq!(send(&t.app, ask(&fr, &my_code)).await.0, StatusCode::CONFLICT, "already friends");
+
+    // Codes are not case sensitive. Asking twice is refused.
+    assert_eq!(send(&t.app, ask(&st, &my_code.to_lowercase())).await.0, StatusCode::CREATED);
+    assert_eq!(send(&t.app, ask(&st, &my_code)).await.0, StatusCode::CONFLICT);
+    let st_v = me_of(&t.app, &st).await;
+    let st_id = st_v["id"].as_i64().unwrap();
+    let rid = st_v["outgoing"][0]["id"].as_i64().unwrap();
+    assert_eq!(st_v["outgoing"][0]["user"], json!({"id": my_id, "nickname": "mine"}));
+    assert_eq!(me_of(&t.app, &me).await["incoming"], json!([{"id": rid, "user": {"id": st_id, "nickname": "stranger"}}]));
+
+    // Pending is not friends yet; only the receiver can accept.
+    assert_eq!(send(&t.app, req("GET", &format!("/api/days/2026-12-07?user={my_id}"), Some(&st), None)).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(send(&t.app, req("POST", &format!("/api/friends/requests/{rid}/accept"), Some(&st), None)).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(send(&t.app, req("POST", &format!("/api/friends/requests/{rid}/accept"), Some(&me), None)).await.0, StatusCode::NO_CONTENT);
+
+    // Several friends at once.
+    let friends: Vec<_> = me_of(&t.app, &me).await["friends"].as_array().unwrap().iter().map(|f| f["nickname"].clone()).collect();
+    assert_eq!(friends, vec![json!("friend"), json!("stranger")]);
+    assert_eq!(me_of(&t.app, &me).await["incoming"], json!([]));
+    assert_eq!(send(&t.app, req("GET", &format!("/api/days/2026-12-07?user={my_id}"), Some(&st), None)).await.0, StatusCode::OK);
+
+    // Either side can end it; access ends with it.
+    assert_eq!(send(&t.app, req("DELETE", &format!("/api/friends/{my_id}"), Some(&st), None)).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(send(&t.app, req("DELETE", &format!("/api/friends/{my_id}"), Some(&st), None)).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(send(&t.app, req("GET", &format!("/api/days/2026-12-07?user={my_id}"), Some(&st), None)).await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn requests_can_be_declined_cancelled_or_met_halfway() {
+    let t = setup().await;
+    let me = login(&t.app, "mine", "pw-me-123").await;
+    let st = login(&t.app, "stranger", "pw-stranger-123").await;
+    let code_of = |v: &Value| v["code"].as_str().unwrap().to_string();
+    let (my_code, st_code) = (code_of(&me_of(&t.app, &me).await), code_of(&me_of(&t.app, &st).await));
+    let ask = |c: &str, code: &str| req("POST", "/api/friends/requests", Some(c), Some(json!({"code": code})));
+
+    // Declined by the receiver, then cancelled by the sender.
+    for who in [&me, &st] {
+        assert_eq!(send(&t.app, ask(&st, &my_code)).await.0, StatusCode::CREATED);
+        let rid = me_of(&t.app, &me).await["incoming"][0]["id"].as_i64().unwrap();
+        assert_eq!(send(&t.app, req("DELETE", &format!("/api/friends/requests/{rid}"), Some(who), None)).await.0, StatusCode::NO_CONTENT);
+        assert_eq!(me_of(&t.app, &me).await["incoming"], json!([]));
+        assert_eq!(me_of(&t.app, &st).await["outgoing"], json!([]));
+    }
+    // Both asked each other: the second request settles it.
+    assert_eq!(send(&t.app, ask(&st, &my_code)).await.0, StatusCode::CREATED);
+    let (s, b, _) = send(&t.app, ask(&me, &st_code)).await;
+    assert_eq!((s, json_of(&b)), (StatusCode::OK, json!({"status": "friends"})));
+    assert_eq!(me_of(&t.app, &st).await["friends"].as_array().unwrap().len(), 1);
+    assert_eq!(me_of(&t.app, &st).await["outgoing"], json!([]));
+}
+
+#[tokio::test]
+async fn admin_resets_a_forgotten_password() {
     let dir = tempfile::tempdir().unwrap();
     let cfg = calmate::Config { data_dir: dir.path().join("d"), web_dir: dir.path().join("w"), secure_cookie: false };
     let state = calmate::open(&cfg).unwrap();
-    for n in ["a", "b", "c"] {
-        calmate::add_user(&state, n, "password-123", 1800).unwrap();
-    }
-    calmate::pair(&state, "a", "b").unwrap();
-    calmate::pair(&state, "a", "c").unwrap();
-    assert!(calmate::pair(&state, "a", "a").is_err());
-    assert!(calmate::pair(&state, "a", "nobody").is_err());
-    let friends = calmate::friends(&state).unwrap();
+    calmate::add_user(&state, "a", "password-123", 1800).unwrap_err(); // too short an id
+    calmate::add_user(&state, "anna", "password-123", 1800).unwrap();
+    calmate::add_user(&state, "bob", "password-123", 1800).unwrap();
+    assert!(calmate::add_user(&state, "anna", "password-123", 1800).is_err());
+    let app = calmate::router(state.clone());
+    let (a, b) = (login(&app, "anna", "password-123").await, login(&app, "bob", "password-123").await);
+    befriend(&app, &a, &b).await;
     let s = |x: &str| x.to_string();
-    assert_eq!(friends, vec![(s("a"), Some(s("c"))), (s("b"), None), (s("c"), Some(s("a")))]);
+    assert_eq!(calmate::users(&state).unwrap(), vec![(s("anna"), s("anna"), vec![s("bob")]), (s("bob"), s("bob"), vec![s("anna")])]);
+
+    assert!(calmate::set_password(&state, "anna", "short").is_err());
+    assert!(calmate::set_password(&state, "nobody", "new-password-1").is_err());
+    calmate::set_password(&state, "anna", "new-password-1").unwrap();
+    assert_eq!(send(&app, req("GET", "/api/me", Some(&a), None)).await.0, StatusCode::UNAUTHORIZED, "old sessions end");
+    login(&app, "anna", "new-password-1").await;
+}
+
+#[test]
+fn trial_database_moves_to_many_friends() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("d");
+    std::fs::create_dir_all(&data).unwrap();
+    {
+        // The v1 schema's users table as the trial release created it.
+        let db = rusqlite::Connection::open(data.join("calmate.db")).unwrap();
+        db.execute_batch(
+            "CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
+               kcal_goal INTEGER NOT NULL, created_at INTEGER NOT NULL, friend_id INTEGER REFERENCES users(id) ON DELETE SET NULL);
+             INSERT INTO users VALUES(1, '나', 'x', 1800, 0, 2), (2, '친구', 'x', 1500, 0, 1), (3, 'solo', 'x', 2000, 0, NULL);
+             PRAGMA user_version=1;",
+        )
+        .unwrap();
+    }
+    let cfg = calmate::Config { data_dir: data.clone(), web_dir: dir.path().join("w"), secure_cookie: false };
+    let state = calmate::open(&cfg).unwrap();
+    let s = |x: &str| x.to_string();
+    assert_eq!(
+        calmate::users(&state).unwrap(),
+        vec![(s("solo"), s("solo"), vec![]), (s("나"), s("나"), vec![s("친구")]), (s("친구"), s("친구"), vec![s("나")])]
+    );
+    drop(state);
+    calmate::open(&cfg).unwrap(); // reopening is a no-op
+}
+
+#[tokio::test]
+async fn push_subscriptions() {
+    let t = setup().await;
+    let me = login(&t.app, "mine", "pw-me-123").await;
+    let (s, b, _) = send(&t.app, req("GET", "/api/push/key", Some(&me), None)).await;
+    assert_eq!(s, StatusCode::OK);
+    let key = json_of(&b)["key"].as_str().unwrap().to_string();
+    assert_eq!(key.len(), 87, "65-byte uncompressed P-256 point, base64url");
+    assert_eq!(send(&t.app, req("GET", "/api/push/key", None, None)).await.0, StatusCode::UNAUTHORIZED);
+
+    let sub = |ep: &str| json!({"endpoint": ep, "keys": {"p256dh": "x", "auth": "y"}, "lang": "zh"});
+    assert_eq!(send(&t.app, req("POST", "/api/push/subscribe", Some(&me), Some(sub("http://plain/x")))).await.0, StatusCode::BAD_REQUEST);
+    for _ in 0..2 {
+        assert_eq!(send(&t.app, req("POST", "/api/push/subscribe", Some(&me), Some(sub("https://push.example/abc")))).await.0, StatusCode::NO_CONTENT);
+    }
+    let unsub = json!({"endpoint": "https://push.example/abc"});
+    assert_eq!(send(&t.app, req("POST", "/api/push/unsubscribe", Some(&me), Some(unsub))).await.0, StatusCode::NO_CONTENT);
+
+    // The key pair survives a restart (else every phone's subscription breaks).
+    let cfg = calmate::Config { data_dir: t.data.clone(), web_dir: t.web.clone(), secure_cookie: false };
+    let app2 = calmate::router(calmate::open(&cfg).unwrap());
+    let (_, b, _) = send(&app2, req("GET", "/api/push/key", Some(&me), None)).await;
+    assert_eq!(json_of(&b)["key"], json!(key));
 }
 
 #[tokio::test]
 async fn rejects_bad_input() {
-    let t = setup();
-    let c = login(&t.app, "me", "pw-me-123").await;
+    let t = setup().await;
+    let c = login(&t.app, "mine", "pw-me-123").await;
     assert_eq!(send(&t.app, upload(&c, "2026-13-40")).await.0, StatusCode::BAD_REQUEST);
     assert_eq!(send(&t.app, req("GET", "/api/days/yesterday", Some(&c), None)).await.0, StatusCode::BAD_REQUEST);
     let (s, _, _) = send(&t.app, req("PATCH", "/api/meals/1", Some(&c), Some(json!({"status": "eaten"})))).await;
@@ -302,7 +464,7 @@ async fn rejects_bad_input() {
 
 #[tokio::test]
 async fn serves_pwa_with_spa_fallback() {
-    let t = setup();
+    let t = setup().await;
     for uri in ["/", "/friend/today"] {
         let (s, b, _) = send(&t.app, req("GET", uri, None, None)).await;
         assert_eq!(s, StatusCode::OK, "{uri}");
@@ -313,8 +475,8 @@ async fn serves_pwa_with_spa_fallback() {
 
 #[tokio::test]
 async fn phone_made_sticker_is_kept_as_is() {
-    let t = setup();
-    let c = login(&t.app, "me", "pw-me-123").await;
+    let t = setup().await;
+    let c = login(&t.app, "mine", "pw-me-123").await;
     let webp: &[u8] = b"RIFF\x10\0\0\0WEBPVP8L-fake-sticker";
     let (s, b, _) = send(&t.app, upload_with(&c, "2026-12-07", None, JPEG, Some(webp))).await;
     assert_eq!(s, StatusCode::CREATED);
@@ -346,11 +508,11 @@ fn dish_jpeg() -> Vec<u8> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn nas_cuts_out_when_phone_could_not() {
-    let t = setup();
+    let t = setup().await;
     let models = t.web.join("models");
     std::fs::create_dir_all(&models).unwrap();
     std::fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/../web-src/public/models/u2netp.onnx"), models.join("u2netp.onnx")).unwrap();
-    let c = login(&t.app, "me", "pw-me-123").await;
+    let c = login(&t.app, "mine", "pw-me-123").await;
     let (s, b, _) = send(&t.app, upload_with(&c, "2026-12-07", None, &dish_jpeg(), None)).await;
     assert_eq!(s, StatusCode::CREATED);
     let id = json_of(&b)["id"].as_i64().unwrap();

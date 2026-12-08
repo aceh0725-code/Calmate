@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::{ApiError, AppState, check_access, now};
+use crate::{ApiError, AppState, check_access, friends, now, valid_login};
 
 const SESSION_SECS: i64 = 180 * 24 * 3600;
 
@@ -78,7 +78,11 @@ pub(crate) async fn login(State(st): State<AppState>, Json(l): Json<Login>) -> R
     if !ok {
         return Err(ApiError::Unauthorized);
     }
+    Ok((AppendHeaders([(header::SET_COOKIE, new_session(&st, uid)?)]), Json(json!({ "ok": true }))))
+}
 
+/// Starts a session for `uid` and returns its `Set-Cookie` value.
+fn new_session(st: &AppState, uid: i64) -> Result<String, ApiError> {
     let mut raw = [0u8; 32];
     getrandom::fill(&mut raw).map_err(|e| ApiError::Internal(e.to_string()))?;
     let token: String = raw.iter().map(|b| format!("{b:02x}")).collect();
@@ -92,8 +96,28 @@ pub(crate) async fn login(State(st): State<AppState>, Json(l): Json<Login>) -> R
         )?;
     }
     let secure = if st.0.secure_cookie { "; Secure" } else { "" };
-    let cookie = format!("sid={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_SECS}{secure}");
-    Ok((AppendHeaders([(header::SET_COOKIE, cookie)]), Json(json!({ "ok": true }))))
+    Ok(format!("sid={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={SESSION_SECS}{secure}"))
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Signup {
+    name: String,
+    nickname: String,
+    password: String,
+}
+
+/// Open sign-up: the server is only reachable inside the tailnet, and a new
+/// account sees nothing but its own diary until someone accepts it as a friend.
+/// Forgotten passwords are reset by the admin on the NAS (`calmate passwd`).
+pub(crate) async fn signup(State(st): State<AppState>, Json(s): Json<Signup>) -> Result<impl IntoResponse, ApiError> {
+    let nickname = s.nickname.trim();
+    if !valid_login(&s.name) || !(1..=20).contains(&nickname.chars().count()) || s.password.len() < 8 {
+        return Err(ApiError::BadRequest("login id 3-20 of a-z 0-9 _, nickname 1-20 characters, password 8+"));
+    }
+    let password = s.password;
+    let hash = tokio::task::spawn_blocking(move || hash_password(&password)).await.map_err(|e| ApiError::Internal(e.to_string()))??;
+    let uid = friends::insert_user(&st.db(), &s.name, nickname, &hash, 1800)?;
+    Ok((StatusCode::CREATED, AppendHeaders([(header::SET_COOKIE, new_session(&st, uid)?)]), Json(json!({ "ok": true }))))
 }
 
 pub(crate) async fn logout(State(st): State<AppState>, headers: HeaderMap) -> Result<impl IntoResponse, ApiError> {
@@ -107,17 +131,16 @@ pub(crate) async fn logout(State(st): State<AppState>, headers: HeaderMap) -> Re
 }
 
 pub(crate) async fn me(State(st): State<AppState>, User(uid): User) -> Result<Json<Value>, ApiError> {
-    let v = st.db().query_row(
-        "SELECT u.name, u.kcal_goal, f.id, f.name, f.kcal_goal FROM users u LEFT JOIN users f ON f.id = u.friend_id WHERE u.id = ?1",
-        [uid],
-        |r| {
-            let friend = match r.get::<_, Option<i64>>(2)? {
-                Some(id) => json!({ "id": id, "name": r.get::<_, String>(3)?, "kcal_goal": r.get::<_, i64>(4)? }),
-                None => Value::Null,
-            };
-            Ok(json!({ "id": uid, "name": r.get::<_, String>(0)?, "kcal_goal": r.get::<_, i64>(1)?, "friend": friend }))
-        },
-    )?;
+    let db = st.db();
+    let mut v = db.query_row("SELECT name, nickname, kcal_goal, code FROM users WHERE id = ?1", [uid], |r| {
+        Ok(json!({
+            "id": uid, "name": r.get::<_, String>(0)?, "nickname": r.get::<_, String>(1)?,
+            "kcal_goal": r.get::<_, i64>(2)?, "code": r.get::<_, String>(3)?,
+        }))
+    })?;
+    for (k, x) in friends::summary(&db, uid)?.as_object().into_iter().flatten() {
+        v[k] = x.clone();
+    }
     Ok(Json(v))
 }
 

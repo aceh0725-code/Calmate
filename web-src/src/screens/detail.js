@@ -1,7 +1,7 @@
 // nosh-style detail: pastel background taken from the sticker, sticker in a
 // dashed ring, handwritten name, kcal, nutrient grid, the memo as a paper note.
 import { api } from '../api.js';
-import { S, findMeal, loadDay, render } from '../store.js';
+import { S, findMeal, loadDay, render, friendOf } from '../store.js';
 import { h, icon, sheet, toast, kcalOf, nameOf, mealLabel, macro, MEAL_KINDS } from '../ui.js';
 import { t } from '../i18n.js';
 import { stickerOf } from './home.js';
@@ -31,13 +31,13 @@ export function detailScreen(id) {
   if (!found) {
     // Opened directly: load today's days for both of us and look again.
     loadDay(S.me.id, S.day);
-    if (S.me.friend) loadDay(S.me.friend.id, S.day);
+    for (const f of S.me.friends) loadDay(f.id, S.day);
     return h('main', { class: 'detail' }, h('p', { class: 'pen center' }, t('loading')));
   }
   const { meal: m, uid, day } = found;
   const st = stickerOf(m);
   const bg = tint(id, st.tagName === 'IMG' ? st : st.querySelector('img'));
-  const whose = uid === S.me.id ? '' : t('whose', { name: S.me.friend?.name });
+  const whose = uid === S.me.id ? '' : t('whose', { name: friendOf(uid)?.nickname });
   const name = nameOf(m);
   const num = (k, unit = 'g') => `${macro(m, k)}${unit}`;
 

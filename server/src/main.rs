@@ -2,8 +2,9 @@ use std::path::PathBuf;
 
 const USAGE: &str = "usage:
   calmate serve                      (env: CALMATE_DATA=./data CALMATE_WEB=./web CALMATE_BIND=0.0.0.0:8080 CALMATE_SECURE_COOKIE=1)
-  calmate adduser <name> <kcal_goal> (password is read from stdin)
-  calmate pair <name1> <name2>       (makes them friends; a previous partner of either is unpaired)
+  calmate adduser <id> <kcal_goal>   (password is read from stdin; people can also sign up in the app)
+  calmate passwd <id>                (resets a forgotten password, read from stdin)
+  calmate users                      (lists login ids, nicknames and friends)
   calmate version";
 
 fn config() -> calmate::Config {
@@ -21,21 +22,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ["serve"] => serve(),
         ["adduser", name, goal] => {
             let goal: i64 = goal.parse().map_err(|_| "kcal_goal must be a number")?;
-            let mut pw = String::new();
-            std::io::stdin().read_line(&mut pw)?;
-            let pw = pw.trim_end_matches(['\r', '\n']);
-            if pw.len() < 8 {
-                return Err("password must be at least 8 characters".into());
-            }
-            calmate::add_user(&calmate::open(&config())?, name, pw, goal)?;
+            calmate::add_user(&calmate::open(&config())?, name, &read_password()?, goal)?;
             println!("added user {name}");
             Ok(())
         }
-        ["pair", a, b] => {
-            let state = calmate::open(&config())?;
-            calmate::pair(&state, a, b)?;
-            for (u, f) in calmate::friends(&state)? {
-                println!("{u} -> {}", f.as_deref().unwrap_or("-"));
+        ["passwd", name] => {
+            calmate::set_password(&calmate::open(&config())?, name, &read_password()?)?;
+            println!("password of {name} changed; signed out everywhere");
+            Ok(())
+        }
+        ["users"] => {
+            for (name, nick, friends) in calmate::users(&calmate::open(&config())?)? {
+                println!("{name}\t{nick}\t{}", if friends.is_empty() { "-".into() } else { friends.join(", ") });
             }
             Ok(())
         }
@@ -48,6 +46,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             std::process::exit(2);
         }
     }
+}
+
+fn read_password() -> std::io::Result<String> {
+    let mut pw = String::new();
+    std::io::stdin().read_line(&mut pw)?;
+    Ok(pw.trim_end_matches(['\r', '\n']).to_string())
 }
 
 fn serve() -> Result<(), Box<dyn std::error::Error>> {

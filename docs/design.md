@@ -60,8 +60,10 @@
 ## 4. 데이터 모델 (SQLite)
 
 ```sql
-users(id, name, password_hash /*argon2id*/, kcal_goal, created_at,
-      friend_id /*묶인 친구, 서버 명령 `calmate pair a b`로만 설정*/)
+users(id, name /*로그인 아이디: a-z 0-9 _ 3~20자*/, nickname /*친구에게 보이는 이름*/,
+      password_hash /*argon2id*/, kcal_goal, code /*초대 코드 6자*/, created_at)
+friends(a, b /*a < b, 한 쌍에 한 줄*/, created_at)
+friend_requests(id, from_user, to_user, created_at)   -- 받는 사람이 수락하면 friends로
 sessions(token_hash, user_id, expires_at)
 
 meals(id, user_id, day /*사용자 현지 날짜, 새벽 1시 경계*/, eaten_at, meal_type /*아침|점심|저녁|간식*/,
@@ -77,7 +79,7 @@ foods_fts(name_ko)                     -- FTS5 검색
 food_alias(alias_en, food_id, hits)    -- AI 영어 이름 → foods, 수정으로 학습
 
 jobs(id, meal_id, state /*queued|taken|done|failed*/, taken_at, attempts)
-push_subs(id, user_id, endpoint, p256dh, auth)
+push_subs(endpoint, user_id, p256dh, auth, lang /*알림 문구 언어*/, created_at)
 reactions(id, meal_id, from_user, kind /*응원|경고 등*/, created_at)
 ```
 
@@ -85,8 +87,12 @@ reactions(id, meal_id, from_user, kind /*응원|경고 등*/, created_at)
 
 | 메서드 | 경로 | 용도 |
 |---|---|---|
-| POST | `/api/login`, `/api/logout` | 세션 쿠키 |
-| GET/PUT | `/api/me` | 목표 칼로리 등 |
+| POST | `/api/signup`, `/api/login`, `/api/logout` | 가입(아이디·닉네임·비밀번호), 세션 쿠키 |
+| GET | `/api/me` | 내 정보, 초대 코드, 친구 목록, 받은·보낸 요청 |
+| POST | `/api/friends/requests` | 초대 코드로 친구 요청 (상대가 이미 나에게 요청했으면 바로 친구) |
+| POST | `/api/friends/requests/{id}/accept` | 받은 요청 수락 |
+| DELETE | `/api/friends/requests/{id}` | 거절(받은 사람) 또는 취소(보낸 사람) |
+| DELETE | `/api/friends/{user_id}` | 친구 끊기 |
 | PUT | `/api/users/{id}/goal` | 목표 칼로리 (본인 또는 친구) |
 | GET | `/api/days/{date}?user={id}` | 그날 식사·스티커·합계 (생략하면 본인, 친구 id 가능) |
 | POST | `/api/meals` (multipart) | 사진 업로드 → pending (`user` 필드로 친구 기록에 추가 가능) |
@@ -95,7 +101,8 @@ reactions(id, meal_id, from_user, kind /*응원|경고 등*/, created_at)
 | GET | `/api/foods?q=` | 영양 DB 검색 (FTS5) |
 | POST | `/api/meals/{id}/reactions` | 친구 반응 |
 | GET | `/api/events` | SSE 스트림 |
-| POST | `/api/push/subscribe` | Web Push 등록 |
+| GET | `/api/push/key` | VAPID 공개키 |
+| POST | `/api/push/subscribe`, `/api/push/unsubscribe` | Web Push 등록·해제 |
 | GET | `/api/worker/next?wait=30` | 워커 long-poll (워커 토큰 인증) |
 | POST | `/api/worker/result` | 인식 결과 + 스티커 |
 
@@ -167,9 +174,9 @@ reactions(id, meal_id, from_user, kind /*응원|경고 등*/, created_at)
   - 규칙: 런타임 의존성 0개. 상태는 모듈 변수, 화면 갱신은 바뀐 노드만 직접 고친다. 스티커 드래그는 `pointermove`에서 `transform`만 바꾸고 손을 뗄 때 저장한다. 서비스 워커는 직접 작성하고, CI에서 번들 크기 예산을 검사한다.
 
 - **친구 기능과 기록 규칙 (2026-12-08)**
-  - **친구 권한은 전부.** 친구는 내 식사를 추가·수정·확정·삭제하고, 내 목표 칼로리도 바꿀 수 있다. 권한 검사는 "본인이거나 묶인 친구"다. 고친 사람은 `updated_by`로 남기고, 친구가 고치면 상대에게 알림을 보낸다(알림은 6단계).
+  - **친구 권한은 전부.** 친구는 내 식사를 추가·수정·확정·삭제하고, 내 목표 칼로리도 바꿀 수 있다. 권한 검사는 "본인이거나 연결된 친구"다. 고친 사람은 `updated_by`로 남기고, 친구가 고치면 상대에게 알림을 보낸다.
   - 권한이 없으면 403이 아니라 404를 돌려준다. 남의 식사 id가 있는지 드러내지 않기 위해서다.
-  - **묶기는 서버 명령으로.** `calmate pair <이름1> <이름2>`. 초대 코드와 초대 화면은 만들지 않는다.
+  - ~~묶기는 서버 명령으로~~ → 아래 "가입과 친구 추가 (2026-12-08 변경)"로 바뀌었다.
   - **하루 경계는 각자 현지 시각 새벽 1시.** 폰이 현지 시각에서 1시간을 뺀 날짜를 `day`로 보낸다. 서버는 받은 날짜를 그대로 저장하고 시간대 계산은 하지 않는다. 두 사람이 다른 나라에 있어도 각자 자기 날짜를 쓴다.
   - **오프라인 기록.** 연결이 안 되면 사진과 입력을 폰(IndexedDB)에 줄 세워 두고, 연결되면 자동으로 올린다. 화면에는 "올리는 중" 표시를 단다.
   - **영양 정보.** 칼로리를 크게, 탄수화물·단백질·지방을 작게 보여 준다. DB에는 전부 저장한다.
@@ -190,6 +197,14 @@ reactions(id, meal_id, from_user, kind /*응원|경고 등*/, created_at)
   - 화면 번들: JS 10KB + CSS 3.9KB (gzip). 누끼 코드와 WASM(3.9MB gzip), 모델은 카메라를 열 때만 받는다. 손글씨 글꼴 472KB(2,350자)는 한 번 받아 캐시한다.
   - 반응 6종: 잘했어·메뉴 자랑·배고파·같이 먹자·초과 경고·콕 찌르기. 그날 것만 보여 준다.
   - 언어: 한국어와 중국어(간체). 폰 언어가 중국어면 중국어로 시작하고, 메뉴·로그인 화면에서 바꿀 수 있다(기기마다 저장). 손글씨 부분의 한자는 ZCOOL KuaiLe에서 자주 쓰는 3,755자만 남긴 글꼴(447KB)로 그리고, 한자가 화면에 나올 때만 받는다(unicode-range). 본문은 시스템 중국어 글꼴이다. 문자열은 `web-src/src/i18n.js` 한 곳에 있다.
+
+- **가입과 친구 추가 (2026-12-08 변경)**
+  - **가입은 자유.** 앱 로그인 화면에서 아이디·닉네임·비밀번호로 가입한다. tailnet 안에서만 열려 있고, 새 계정은 누군가 친구로 수락하기 전까지 자기 기록만 보므로 위험이 작다. 인터넷에 공개하게 되면 가입을 막아야 한다.
+  - **이메일은 받지 않는다.** 아이디·비밀번호를 잊으면 관리자(NAS)가 `calmate passwd`로 재설정한다. 로그인 화면에 그렇게 안내한다.
+  - **친구는 여러 명.** 각자 6자리 초대 코드(헷갈리는 0/O/1/I/L 제외)가 있다. 상대 코드를 넣으면 요청이 가고, 코드 주인이 수락해야 연결된다. 서로 요청하면 바로 연결된다. 어느 쪽이든 끊을 수 있고, 끊으면 서로의 기록에 접근할 수 없다.
+  - 친구 추가 화면은 CalJimi 초대 시트 구성(안내 문구, 내 코드 카드와 복사·공유, 코드 입력, 큰 버튼)을 따르되 그림·문구는 직접 만들었다. 친구 화면 위에는 친구를 고르는 이름 칩이 있다.
+  - **알림(Web Push, 무료)**: 친구 요청, 수락, 받은 반응, 친구가 내 식단을 고쳤을 때. 업로드는 POST와 PATCH 두 번이라 식단 알림은 60초 안의 반복을 하나로 합친다. 문구는 그 폰의 화면 언어를 따른다. 갤럭시 Chrome은 Google FCM을 거치므로 중국 본토에서는 오지 않을 수 있다. 그래도 앱을 열면 친구 탭의 빨간 점과 요청 목록으로 보인다.
+  - 0.1.0 DB(`friend_id` 한 명)는 열 때 자동으로 옮긴다. 옛 열은 남기되 읽지 않는다.
 
 ## 10. 미정 사항
 

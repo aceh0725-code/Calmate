@@ -2,7 +2,7 @@
 // two-column sticker grid with handwritten names, + pill at the bottom.
 import { stickerUrl, photoUrl } from '../api.js';
 import { S, dayData, loadDay, render } from '../store.js';
-import { h, img, icon, weekStrip, kcalOf, nameOf, mealLabel, macro } from '../ui.js';
+import { h, img, icon, navBar, weekStrip, kcalOf, nameOf, mealLabel, macro } from '../ui.js';
 import { goalSheet, menuSheet } from './sheets.js';
 import { t } from '../i18n.js';
 
@@ -30,10 +30,7 @@ export function homeScreen() {
       meals.length || local.length
         ? h('div', { class: 'grid' }, local.map(localCard), meals.map(card))
         : h('div', { class: 'empty pen' }, h('div', { class: 'empty-plate' }), t('empty'), h('small', null, t('emptyHint')))),
-    h('nav', { class: 'bar' },
-      h('a', { class: 'ibtn on', href: '#/', 'aria-label': t('nav.mine'), html: icon.note }),
-      h('a', { class: 'plus', href: '#/capture', 'aria-label': t('nav.add'), html: icon.plus }),
-      h('a', { class: 'ibtn', href: '#/friend', 'aria-label': t('nav.friend'), html: icon.friends })));
+    navBar('mine', S.me.incoming.length));
 }
 
 /** The sticker, or while it's still being cut out, the photo in a white frame. */

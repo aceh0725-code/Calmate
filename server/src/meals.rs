@@ -7,7 +7,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::auth::User;
-use crate::{ApiError, AppState, check_access, cutout, now};
+use crate::push::{self, Note};
+use crate::{ApiError, AppState, check_access, cutout, friends, now};
 
 const MEAL_TYPES: [&str; 4] = ["breakfast", "lunch", "dinner", "snack"];
 
@@ -102,6 +103,7 @@ pub(crate) async fn create(State(st): State<AppState>, User(uid): User, mut mp: 
         }
         None => cut_on_nas(st.clone(), id, photo),
     }
+    meal_changed(&st, uid, owner);
     Ok((StatusCode::CREATED, Json(json!({ "id": id, "day": day, "meal_type": meal_type, "status": "pending" }))))
 }
 
@@ -141,13 +143,25 @@ pub(crate) struct Patch {
     items: Option<Vec<Item>>,
 }
 
-/// The meal exists and belongs to `uid` or their friend.
-fn can_touch(db: &rusqlite::Connection, id: i64, uid: i64) -> Result<(), ApiError> {
+/// The meal exists and belongs to `uid` or their friend; returns its owner.
+fn can_touch(db: &rusqlite::Connection, id: i64, uid: i64) -> Result<i64, ApiError> {
     let owner = db
         .query_row("SELECT user_id FROM meals WHERE id = ?1", [id], |r| r.get(0))
         .optional()?
         .ok_or(ApiError::NotFound)?;
-    check_access(db, uid, owner)
+    check_access(db, uid, owner)?;
+    Ok(owner)
+}
+
+/// Tells the owner when a friend changed their diary.
+fn meal_changed(st: &AppState, by: i64, owner: i64) {
+    if by == owner {
+        return;
+    }
+    let nick = friends::nickname(&st.db(), by); // lock released before notify
+    if let Ok(nick) = nick {
+        push::notify(st, owner, Note::Meal { by: &nick });
+    }
 }
 
 pub(crate) async fn update(
@@ -160,7 +174,7 @@ pub(crate) async fn update(
         return Err(ApiError::BadRequest("meal_type must be breakfast|lunch|dinner|snack"));
     }
     let mut db = st.db();
-    can_touch(&db, id, uid)?;
+    let owner = can_touch(&db, id, uid)?;
     let tx = db.transaction()?;
     tx.execute("UPDATE meals SET updated_by = ?1, updated_at = ?2 WHERE id = ?3", (uid, now(), id))?;
     if let Some(s) = p.status {
@@ -189,15 +203,19 @@ pub(crate) async fn update(
         }
     }
     tx.commit()?;
+    drop(db);
+    meal_changed(&st, uid, owner);
     Ok(Json(json!({ "ok": true })))
 }
 
 pub(crate) async fn remove(State(st): State<AppState>, User(uid): User, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {
-    {
+    let owner = {
         let db = st.db();
-        can_touch(&db, id, uid)?;
+        let owner = can_touch(&db, id, uid)?;
         db.execute("DELETE FROM meals WHERE id = ?1", [id])?;
-    }
+        owner
+    };
+    meal_changed(&st, uid, owner);
     for f in [st.0.photos.join(format!("{id}.jpg")), st.0.stickers.join(id.to_string())] {
         match tokio::fs::remove_file(f).await {
             Ok(()) => {}
@@ -239,12 +257,19 @@ pub(crate) async fn react(State(st): State<AppState>, User(uid): User, Json(r): 
     if !valid_day(&r.day) || !REACTIONS.contains(&r.kind.as_str()) {
         return Err(ApiError::BadRequest("day must be YYYY-MM-DD and kind one of cheer|brag|hungry|date|over|poke"));
     }
-    let db = st.db();
-    check_access(&db, uid, r.to)?;
-    db.execute(
-        "INSERT INTO reactions(from_user, to_user, day, kind, created_at) VALUES(?1, ?2, ?3, ?4, ?5)",
-        (uid, r.to, &r.day, &r.kind, now()),
-    )?;
+    if r.to == uid {
+        return Err(ApiError::BadRequest("reactions go to a friend"));
+    }
+    let nick = {
+        let db = st.db();
+        check_access(&db, uid, r.to)?;
+        db.execute(
+            "INSERT INTO reactions(from_user, to_user, day, kind, created_at) VALUES(?1, ?2, ?3, ?4, ?5)",
+            (uid, r.to, &r.day, &r.kind, now()),
+        )?;
+        friends::nickname(&db, uid)?
+    };
+    push::notify(&st, r.to, Note::Reaction { from: &nick, kind: &r.kind });
     Ok(StatusCode::CREATED)
 }
 

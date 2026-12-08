@@ -4,7 +4,8 @@ import * as outbox from './outbox.js';
 import { dayOf } from './ui.js';
 
 export const S = {
-  me: null, // { id, name, kcal_goal, friend: {id, name, kcal_goal} | null }
+  me: null, // { id, name, nickname, kcal_goal, code, friends: [{id, nickname, kcal_goal}], incoming, outgoing }
+  fid: +localStorage.getItem('fid') || 0, // friend shown on the friend screen
   today: dayOf(),
   day: dayOf(),
   days: new Map(), // `${uid}:${day}` -> /api/days response
@@ -80,4 +81,13 @@ export async function sync() {
 
 export async function reloadMe() {
   S.me = await api('/me');
+}
+
+export const friendOf = (id) => S.me.friends.find((f) => f.id === id);
+/** The friend picked on the friend screen (the first one by default). */
+export const curFriend = () => friendOf(S.fid) || S.me.friends[0];
+export function pickFriend(id) {
+  S.fid = id;
+  localStorage.setItem('fid', id);
+  render();
 }

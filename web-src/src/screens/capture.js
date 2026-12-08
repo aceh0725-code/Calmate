@@ -2,11 +2,11 @@
 // The phone cuts the sticker out itself (client → laptop → NAS order); if it
 // can't, the photo goes up alone and the server cuts it out.
 import * as outbox from '../outbox.js';
-import { S, refreshLocal, sync, render } from '../store.js';
+import { S, refreshLocal, sync, render, friendOf } from '../store.js';
 import { h, icon, toast, MEAL_KINDS, mealLabel, mealTypeNow } from '../ui.js';
 import { t } from '../i18n.js';
 
-let cap = null; // { el, stream, forFriend }
+let cap = null; // { el, stream, forFriend: friend's user id, 0 for my own diary }
 
 export function stopCapture() {
   cap?.stream?.getTracks().forEach((t) => t.stop());
@@ -22,7 +22,7 @@ export function captureScreen(forFriend) {
   const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: () => file.files[0] && fromFile(file.files[0]) });
   const stage = h('div', { class: 'stage' }, video, h('div', { class: 'frame' }));
   const el = h('main', { class: 'capture' },
-    h('div', { class: 'cap-top' }, forFriend ? t('cap.forFriend', { name: S.me.friend?.name }) : t('cap.title')),
+    h('div', { class: 'cap-top' }, forFriend ? t('cap.forFriend', { name: friendOf(forFriend)?.nickname }) : t('cap.title')),
     stage,
     h('div', { class: 'cap-bar' },
       h('button', { class: 'ibtn', 'aria-label': t('close'), onclick: close, html: icon.close }),
@@ -88,7 +88,7 @@ async function review({ blob, bitmap }) {
     await outbox.add({
       day: S.day > S.today ? S.today : S.day,
       meal_type: type,
-      owner: me.forFriend ? S.me.friend?.id : undefined,
+      owner: me.forFriend || undefined,
       photo: blob,
       sticker,
       items,

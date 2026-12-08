@@ -25,7 +25,7 @@ const CHORDS = [[48, [60, 64, 67]], [45, [57, 60, 64]], [41, [57, 60, 65]], [43,
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
 
 let ctx, out, echo, noise, timer, step = 0, next = 0;
-export const bgmOn = () => localStorage.getItem(KEY) === '1';
+export const bgmOn = () => localStorage.getItem(KEY) !== '0'; // on unless turned off
 
 export function setBgm(on) {
   localStorage.setItem(KEY, on ? '1' : '0');

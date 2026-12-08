@@ -6,6 +6,7 @@ import { S, refreshLocal, sync, render, friendOf } from '../store.js';
 import { h, icon, toast, MEAL_KINDS, mealLabel, mealTypeNow } from '../ui.js';
 import { t } from '../i18n.js';
 import { foodPick } from '../foodpick.js';
+import { decodePhoto } from '../photo.js';
 
 let cap = null; // { el, stream, forFriend: friend's user id, 0 for my own diary }
 
@@ -20,7 +21,7 @@ export function captureScreen(forFriend) {
   if (cap && cap.forFriend === forFriend) return cap.el;
   stopCapture();
   const video = h('video', { playsinline: true, muted: true, autoplay: true });
-  const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: () => file.files[0] && fromFile(file.files[0]) });
+  const file = h('input', { type: 'file', accept: 'image/*,.heic,.heif,.avif', hidden: true, onchange: () => file.files[0] && fromFile(file.files[0]) });
   const stage = h('div', { class: 'stage' }, video, h('div', { class: 'frame' }));
   const el = h('main', { class: 'capture' },
     h('div', { class: 'cap-top' }, forFriend ? t('cap.forFriend', { name: friendOf(forFriend)?.nickname }) : t('cap.title')),
@@ -60,7 +61,7 @@ async function shoot() {
 
 async function fromFile(f) {
   try {
-    const bm = await createImageBitmap(f, { imageOrientation: 'from-image' });
+    const bm = await decodePhoto(f);
     review(await shrink(bm, bm.width, bm.height));
   } catch {
     toast(t('cap.badPhoto'));

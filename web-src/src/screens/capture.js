@@ -3,10 +3,10 @@
 // can't, the photo goes up alone and the server cuts it out.
 import * as outbox from '../outbox.js';
 import { S, refreshLocal, sync, render, friendOf } from '../store.js';
-import { h, icon, toast, MEAL_KINDS, mealLabel, mealTypeNow } from '../ui.js';
+import { h, icon, toast, MEAL_KINDS, mealLabel, mealTypeNow, dayOf } from '../ui.js';
 import { t } from '../i18n.js';
 import { foodPick } from '../foodpick.js';
-import { decodePhoto } from '../photo.js';
+import { decodePhoto, takenAt } from '../photo.js';
 import { sfx } from '../sound.js';
 
 let cap = null; // { el, stream, forFriend: friend's user id, 0 for my own diary }
@@ -63,15 +63,15 @@ async function shoot() {
 
 async function fromFile(f) {
   try {
-    const bm = await decodePhoto(f);
-    review(await shrink(bm, bm.width, bm.height));
+    const [bm, taken] = await Promise.all([decodePhoto(f), takenAt(f)]);
+    review({ ...(await shrink(bm, bm.width, bm.height)), taken });
   } catch {
     sfx('oops');
     toast(t('cap.badPhoto'));
   }
 }
 
-async function review({ blob, bitmap }) {
+async function review({ blob, bitmap, taken = null }) {
   const me = cap;
   me.stream?.getTracks().forEach((t) => t.stop());
   const photoUrl = URL.createObjectURL(blob);
@@ -79,7 +79,9 @@ async function review({ blob, bitmap }) {
   stage.replaceChildren(h('img', { class: 'shot', src: photoUrl }), h('div', { class: 'frame cutting' }), h('div', { class: 'cut-msg pen' }, t('cap.cutting')));
 
   // Form for the meal, like nosh's quick note.
-  let type = mealTypeNow();
+  // An album photo goes to the day and meal it was taken at (EXIF), a new shot to now.
+  let type = mealTypeNow(taken || new Date());
+  const day = taken ? dayOf(taken) : (S.day > S.today ? S.today : S.day);
   const chips = h('div', { class: 'chips' }, MEAL_KINDS.map((k) =>
     h('button', { type: 'button', class: k === type ? 'on' : '', onclick: (e) => { type = k; [...chips.children].forEach((c) => c.classList.toggle('on', c === e.currentTarget)); } }, mealLabel(k))));
   const name = h('input', { placeholder: t('cap.name'), maxlength: 60 });
@@ -101,7 +103,7 @@ async function review({ blob, bitmap }) {
         fiber: of(food.fiber), sugar: of(food.sugar), sodium: of(food.sodium) });
     }
     await outbox.add({
-      day: S.day > S.today ? S.today : S.day,
+      day,
       meal_type: type,
       owner: me.forFriend || undefined,
       photo: blob,
@@ -115,7 +117,9 @@ async function review({ blob, bitmap }) {
     await refreshLocal();
     sync();
   };
-  me.el.querySelector('.cap-bar').replaceWith(h('div', { class: 'cap-form' }, chips, nameBox, kcal, note,
+  me.el.querySelector('.cap-bar').replaceWith(h('div', { class: 'cap-form' },
+    day !== S.day && h('div', { class: 'cap-day' }, t('cap.takenOn', { m: +day.slice(5, 7), d: +day.slice(8) })),
+    chips, nameBox, kcal, note,
     h('div', { class: 'cap-actions' }, h('button', { class: 'ghost', onclick: () => { stopCapture(); render(); } }, t('cap.retake')), save)));
 
   try {

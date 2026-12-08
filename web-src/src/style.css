@@ -354,3 +354,4 @@ html:lang(zh) .pen, html:lang(zh) .logo { font-family: 'Calmate Pen', 'PingFang 
 .wsum { display: flex; align-items: baseline; gap: 8px; }
 .wsum span { font-size: 26px; color: var(--brown); }
 .wsum small { color: var(--gray); }
+.cap-day { font-size: 12px; color: var(--brown); background: var(--yellow-soft); border-radius: 999px; padding: 4px 12px; align-self: center; }

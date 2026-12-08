@@ -66,3 +66,9 @@
   <LangSwitch after={close} />
   <button class="row danger" onclick={logout}>{t('logout')}</button>
 </div>
+
+<style>
+  .muted { color: var(--gray); font-weight: 400; font-size: 13px; }
+  .row .state { float: right; color: var(--gray); font-size: 13px; }
+  .row .state.on { color: #3c7a1d; font-weight: 600; }
+</style>

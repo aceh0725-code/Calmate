@@ -36,3 +36,12 @@
     {/if}
   </div>
 </div>
+
+<style>
+  .verdict { display: flex; flex-direction: column; align-items: center; padding: 14px; border-radius: 18px; animation: pop .35s cubic-bezier(.2,1.4,.5,1); }
+  .verdict :global(b) { font-size: 30px; font-weight: 400; }
+  .verdict.ok { background: var(--green-soft); color: #3c7a1d; }
+  .verdict.no { background: #ffe1dc; color: var(--red); }
+  .verdict-box { display: flex; flex-direction: column; gap: 10px; }
+  .warn { margin: 0; font-size: 13px; color: #c46a1e; }
+</style>

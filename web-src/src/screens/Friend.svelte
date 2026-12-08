@@ -135,3 +135,37 @@
     <NavBar active="friend" />
   </main>
 {/if}
+
+<style>
+  .pair { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin: 4px 0 18px; }
+  .pcard { border-radius: 24px; padding: 14px; box-shadow: var(--shadow); display: flex; flex-direction: column; align-items: center; gap: 2px; border: 3px solid #fff; }
+  .pcard.me { background: var(--yellow-soft); transform: rotate(-3deg); }
+  .pcard.them { background: #d9f3bd; transform: rotate(3deg); }
+  .pcard .avatar { width: 52px; height: 52px; border-radius: 50%; background: #fff; display: grid; place-items: center; color: var(--brown); }
+  .pcard :global(b) { margin-top: 4px; }
+  .pk { font-size: 12px; color: #8a7f75; }
+  .pk :global(span) { font-size: 26px; color: var(--ink); }
+  .pcard.over .pk :global(span) { color: var(--red); }
+  .meter { width: 100%; height: 6px; border-radius: 3px; background: rgba(255,255,255,.7); overflow: hidden; margin-top: 6px; }
+  .meter :global(i) { display: block; height: 100%; background: var(--green); border-radius: 3px; }
+  .pcard.over .meter :global(i) { background: var(--red); }
+  .chain { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%) rotate(-30deg); width: 40px; height: 40px; border-radius: 50%; background: #fff; display: grid; place-items: center; color: #9aa; box-shadow: var(--shadow); z-index: 1; }
+  .tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+  .tabs :global(button) { padding: 8px 2px; color: var(--gray); font-weight: 600; }
+  .tabs button.on { color: var(--ink); box-shadow: inset 0 -3px 0 var(--green); }
+  .mrow { display: flex; align-items: center; gap: 12px; background: var(--card); border-radius: 18px; padding: 10px 14px; box-shadow: 0 2px 8px rgba(80,60,40,.06); }
+  .thumb { width: 56px; height: 56px; display: grid; place-items: center; flex: none; }
+  .mtext { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .mtext :global(b) { font-size: 20px; font-weight: 400; color: var(--brown); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mtext :global(small) { color: var(--gray); font-size: 12px; }
+  .mk { color: var(--gray); font-size: 13px; white-space: nowrap; }
+  .react-bar { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin: 18px 0 8px; }
+  .react { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .react :global(small) { font-size: 11px; color: #7d736a; white-space: nowrap; }
+  .react:active .rx { transform: scale(.9) rotate(-8deg); }
+  .add-for { display: block; text-align: center; color: #3c7a1d; font-size: 14px; padding: 8px; }
+  .pill.small { font-family: -apple-system, sans-serif; font-size: 14px; padding: 10px 20px; margin-top: 12px; }
+  .fpick { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 6px; scrollbar-width: none; }
+  .fpick :global(button) { flex: none; padding: 6px 14px; border-radius: 999px; background: #fff; box-shadow: inset 0 0 0 1.5px var(--line); color: #8a7f75; font-weight: 600; font-size: 13px; }
+  .fpick button.on { background: var(--green); color: #fff; box-shadow: none; }
+</style>

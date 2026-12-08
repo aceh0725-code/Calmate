@@ -9,3 +9,8 @@
     <button type="button" class:on={o === value} onclick={() => (value = o)}>{label(o)}</button>
   {/each}
 </div>
+
+<style>
+  .chips.wrap { flex-wrap: wrap; }
+  .chips.wrap :global(button) { flex: 0 0 calc(25% - 5px); font-size: 13px; }
+</style>

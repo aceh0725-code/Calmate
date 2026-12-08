@@ -45,3 +45,11 @@
   {#if !signingUp}<p class="forgot">{t('forgot')}</p>{/if}
   <LangSwitch />
 </form>
+
+<style>
+  .logo.big { font-size: 64px; -webkit-text-stroke-width: 8px; text-align: center; margin-bottom: 6px; }
+  .login { max-width: 360px; margin: 0 auto; padding: 18vh 24px 40px; display: flex; flex-direction: column; gap: 12px; }
+  .login .sub { text-align: center; color: var(--brown); font-size: 22px; margin: 0 0 18px; }
+  .login .link { color: #3c7a1d; font-size: 14px; padding: 6px; }
+  .login .forgot { text-align: center; color: var(--gray); font-size: 12px; margin: 0; }
+</style>

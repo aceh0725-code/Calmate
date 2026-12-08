@@ -113,3 +113,26 @@
     {/each}
   </section>
 </main>
+
+<style>
+  .friends .intro { background: var(--green-soft); color: #3c7a1d; border-radius: 16px; padding: 12px 14px; font-size: 14px; margin: 6px 0 14px; }
+  .code-card { background: linear-gradient(180deg, #f2fbe8, #fff); border-radius: 22px; padding: 16px 18px; box-shadow: var(--shadow); text-align: center; }
+  .code-card :global(small) { color: var(--gray); }
+  .code-row { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 4px; }
+  .code { font-size: 44px; font-weight: 400; letter-spacing: .12em; color: var(--ink); line-height: 1.1; }
+  .ibtn.sm { width: 36px; height: 36px; color: var(--brown); }
+  .ibtn.sm :global(svg), .avatar.sm :global(svg) { width: 20px; height: 20px; }
+  .code-form { display: flex; flex-direction: column; gap: 10px; margin: 16px 0 6px; }
+  .code-in { text-align: center; letter-spacing: .2em; text-transform: uppercase; font-size: 18px; }
+  .code-in:placeholder-shown { letter-spacing: normal; font-size: 15px; }
+  .code-form .pill { background: var(--green); }
+  .flist { margin-top: 18px; display: flex; flex-direction: column; gap: 8px; }
+  .flist :global(h4) { margin: 0 0 2px; font-size: 14px; color: var(--brown); }
+  .frow { display: flex; align-items: center; gap: 10px; background: var(--card); border-radius: 16px; padding: 10px 12px; box-shadow: 0 2px 8px rgba(80,60,40,.06); }
+  .frow :global(b) { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .frow .acts { display: flex; align-items: center; gap: 6px; }
+  .frow :global(small) { color: var(--gray); font-size: 12px; }
+  .avatar.sm { width: 34px; height: 34px; border-radius: 50%; background: var(--green-soft); display: grid; place-items: center; color: #3c7a1d; flex: none; }
+  .mini { padding: 6px 12px; border-radius: 999px; background: #fff; box-shadow: inset 0 0 0 1.5px var(--line); font-size: 13px; font-weight: 600; color: #8a7f75; }
+  .mini.ok { background: var(--green); color: #fff; box-shadow: none; }
+</style>

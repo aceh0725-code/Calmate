@@ -38,3 +38,13 @@
     {/if}
   </div>
 </div>
+
+<style>
+  .cmp-in { display: grid; grid-template-columns: 1fr auto 1fr; gap: 6px; align-items: start; }
+  .cmp-in > :global(b) { padding-top: 12px; color: var(--gray); }
+  .cmp-row { display: grid; grid-template-columns: 70px 1fr 1fr; gap: 6px; padding: 7px 0; border-bottom: 1px dashed var(--line); font-size: 14px; text-align: center; }
+  .cmp-row :global(span) { text-align: left; color: var(--gray); font-size: 13px; }
+  .cmp-row.head :global(b) { font-size: 13px; color: var(--brown); }
+  .cmp-row :global(i) { font-style: normal; }
+  .cmp-row i.win { color: #3c7a1d; font-weight: 700; background: var(--green-soft); border-radius: 8px; }
+</style>

@@ -220,3 +220,64 @@
     </div>
   </div>
 {/if}
+
+<style>
+  .empty-art :global(svg) { width: 120px; height: 100px; }
+  .empty-arrow { margin-top: 6px; }
+  .empty-arrow :global(svg) { width: 40px; height: 80px; }
+  .card { -webkit-touch-callout: none; user-select: none; }
+  .hold { position: fixed; inset: 0; z-index: 50; background: rgba(244,241,236,.55); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); animation: fadeIn .2s ease both; }
+  .hold.out { animation: fadeOut .2s ease both; }
+  .card.held { position: fixed; animation: lift .3s cubic-bezier(.2,1.4,.5,1) both; }
+  .hold-acts { position: fixed; display: flex; flex-direction: column; gap: 12px; }
+  .hold-btn { width: 44px; height: 44px; border-radius: 50%; background: #fff; box-shadow: var(--shadow); display: grid; place-items: center; color: var(--ink); animation: sparkPop .35s cubic-bezier(.2,1.6,.4,1) both; }
+  .hold-btn + .hold-btn { animation-delay: .06s; }
+  .hold-btn :global(svg) { width: 20px; height: 20px; }
+  .hold-btn.sure { background: var(--red); color: #fff; }
+  @keyframes lift { to { transform: scale(1.1) rotate(-3deg); filter: drop-shadow(0 14px 18px rgba(0,0,0,.18)); } }
+  @keyframes fadeIn { from { opacity: 0; } }
+  @keyframes fadeOut { to { opacity: 0; } }
+  .book-total { font-size: 50px; line-height: 1.1; margin: 2px 0 2px; }
+  .book-total :global(b) { color: var(--ink); font-weight: 400; }
+  .book-total > :global(span) { color: #c9c0b8; }
+  .book-total.over :global(b) { color: var(--red); }
+  .book-macros { display: flex; gap: 14px; font-size: 12px; color: var(--gray); margin-bottom: 12px; }
+  .book-macros :global(b) { color: var(--brown); font-weight: 600; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 8px; }
+  .card { display: flex; flex-direction: column; align-items: center; text-align: center; animation: pop .35s cubic-bezier(.2,1.4,.5,1); }
+  .pic { position: relative; height: 128px; width: 100%; display: grid; place-items: center; }
+  .card .name { font-size: 22px; line-height: 1.1; margin-top: 6px; color: var(--brown); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card .kcal { font-size: 12px; color: var(--gray); }
+  .card.local { opacity: .7; }
+  .card.fly { animation: flyIn .8s cubic-bezier(.25,1.2,.45,1) both; z-index: 2; }
+  .card.fly .pic { animation: flySpin .8s ease-out both; }
+  @keyframes flyIn { 0% { transform: translateY(-55vh) scale(2.1); opacity: .2; } 60% { transform: translateY(6px) scale(.96); opacity: 1; } 80% { transform: translateY(-4px) scale(1.02); } }
+  @keyframes flySpin { from { transform: rotate(-14deg); } }
+  /* Water and weight under the day's book card */
+  .body-log { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; background: var(--card); border-radius: 22px; box-shadow: var(--shadow); padding: 12px 14px; margin-top: 12px; }
+  .cups { display: flex; gap: 1px; }
+  .cup { width: 22px; height: 28px; color: #cfe3f0; display: grid; place-items: center; }
+  .cup :global(svg) { width: 20px; height: 22px; }
+  .cup.on { color: #5aaee0; }
+  .cup.on :global(svg) :global(path) { fill: #cfeafb; }
+  /* Plan card: what is left today, and the helper buttons (CalJimi) */
+  .plan { background: var(--card); border-radius: 22px; box-shadow: var(--shadow); padding: 14px 14px 12px; margin-top: 12px; }
+  .gauge { position: relative; display: grid; grid-template-columns: 1fr; justify-items: center; }
+  .gauge :global(svg) { width: 200px; height: 110px; }
+  .gauge :global(path) { fill: none; stroke-width: 9; stroke-linecap: round; }
+  .gauge .bg { stroke: #efe9e2; }
+  .gauge .fg { stroke: #9ed873; animation: ringIn 1s ease-out both; }
+  .gauge .fg.over { stroke: var(--red); }
+  .gauge-mid { position: absolute; top: 34px; display: flex; flex-direction: column; align-items: center; line-height: 1.05; }
+  .gauge-mid :global(small) { font-size: 11px; color: var(--gray); }
+  .gauge-mid :global(b) { font-size: 34px; font-weight: 400; color: var(--brown); }
+  .gauge-side { display: flex; justify-content: space-between; width: 100%; font-size: 12px; color: var(--gray); margin-top: -6px; }
+  .gauge-side :global(b) { color: var(--brown); margin-left: 3px; }
+  .tool { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 2px; border-radius: 16px; background: #faf7f2; font-size: 12px; color: var(--brown); }
+  .tool :global(i) :global(svg) { width: 22px; height: 22px; }
+  .tool.ex :global(i) { color: #6fb6e8; }
+   .tool.can :global(i) { color: #f0a540; }
+   .tool.cmp :global(i) { color: #9a7ad6; }
+   .tool.fast :global(i) { color: #ef7d6b; }
+  .tool.fast.on { background: #fff0ec; font-weight: 700; }
+</style>

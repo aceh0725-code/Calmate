@@ -42,3 +42,12 @@
     <button class="pill" onclick={() => set({ fast: true, fast_hours: hours, tz: -new Date().getTimezoneOffset() })}>{t('fast.start')}</button>
   </div>
 {/if}
+
+<style>
+  .form.center { align-items: center; text-align: center; }
+  .fast-big :global(svg) { width: 160px; height: 160px; transform: rotate(-90deg); }
+  .fast-big :global(circle) { fill: none; stroke-width: 10; stroke-linecap: round; }
+  .fast-big .bg { stroke: #f3ece5; }
+   .fast-big .fg { stroke: #ef7d6b; animation: ringIn 1s ease-out both; }
+  .fast-time { font-size: 40px; color: var(--brown); margin-top: -104px; margin-bottom: 52px; }
+</style>

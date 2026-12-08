@@ -30,3 +30,10 @@
     <span class="dg"><span class="strip" style:transform={at(shown.padStart(s.length, ' ')[i])}>{#each '0123456789 ' as d}<i>{d}</i>{/each}</span></span>
   {/each}
 </span>
+
+<style>
+  .roll { display: inline-flex; }
+  .dg { display: inline-block; height: 1.1em; overflow: hidden; }
+  .strip { display: flex; flex-direction: column; transition: transform .7s cubic-bezier(.3,1.25,.5,1); }
+  .strip :global(i) { font-style: normal; height: 1.1em; line-height: 1.1em; text-align: center; }
+</style>

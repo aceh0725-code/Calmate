@@ -202,3 +202,43 @@
     </div>
   {/if}
 </main>
+
+<style>
+  .cap-top { text-align: center; color: var(--gray); font-size: 13px; padding: 10px 0; }
+  .stage { position: relative; aspect-ratio: 3 / 4; border-radius: 28px; overflow: hidden; background: #e9e5df; }
+  .stage :global(video), .stage .shot { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .frame { position: absolute; inset: 13%; border: 3px dashed rgba(255,255,255,.9); border-radius: 30px; }
+  .frame.cutting { animation: breathe 1.1s ease-in-out infinite; }
+  .cut-msg { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; white-space: nowrap;
+    background: rgba(255,255,255,.92); color: var(--brown); font-size: 13px; padding: 6px 14px 6px 10px; border-radius: 999px; box-shadow: var(--shadow); }
+  .cut-msg :global(i) :global(svg) { width: 15px; height: 15px; color: #ffb13d; fill: #ffd84d; animation: twinkle 1.2s ease-in-out infinite; }
+  .cut-msg :global(span) { animation: fadeUp .35s ease both; }
+  .shot.shrink { animation: shrinkAway .55s cubic-bezier(.5,0,.7,.4) forwards; }
+  .st-reveal { position: absolute; inset: 0; display: grid; place-items: center; }
+  .st-tilt { position: relative; width: 74%; height: 74%; display: grid; place-items: center; animation: stickIn .7s .25s cubic-bezier(.2,1.5,.4,1) both; }
+  .st-tilt :global(img) { max-width: 100%; max-height: 100%; filter: drop-shadow(0 10px 16px rgba(0,0,0,.22)); }
+  .st-tilt > :global(div) { position: absolute; inset: -6%; }
+  .st-ring { width: 100%; height: 100%; overflow: visible; }
+  .st-ring :global(rect) { fill: none; stroke: #fff; vector-effect: non-scaling-stroke; stroke-width: 3;
+    filter: drop-shadow(0 1px 2px rgba(0,0,0,.18)); animation: drawRing 1s .7s ease-out both, march 6s 1.7s linear infinite; }
+  .spark { position: absolute; width: 20px; height: 20px; color: #ffc93d; animation: sparkPop .6s cubic-bezier(.2,1.6,.4,1) both, twinkle 1.6s 1s ease-in-out infinite; }
+  .spark :global(svg) { width: 100%; height: 100%; fill: #ffe27a; }
+  .cap-form > :global(*) { animation: fadeUp .4s ease both; }
+  .cap-form > :global(:nth-child(2)) { animation-delay: .06s; }
+   .cap-form > :global(:nth-child(3)) { animation-delay: .12s; }
+  .cap-form > :global(:nth-child(4)) { animation-delay: .18s; }
+   .cap-form > :global(:nth-child(5)) { animation-delay: .24s; }
+   .cap-form > :global(:nth-child(6)) { animation-delay: .3s; }
+  .nocam { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; color: var(--brown); font-size: 22px; }
+  .cap-bar { display: flex; justify-content: space-around; align-items: center; padding: 20px 0; }
+  .cap-form { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; }
+  .cap-actions { display: flex; gap: 10px; }
+  .cap-actions .pill { flex: 1; }
+  @keyframes breathe { 50% { transform: scale(.97); opacity: .6; } }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes twinkle { 50% { transform: scale(.75) rotate(15deg); opacity: .7; } }
+  @keyframes shrinkAway { to { transform: scale(.55) rotate(-4deg); opacity: 0; filter: blur(6px); } }
+  @keyframes stickIn { from { transform: scale(.5) rotate(-14deg); opacity: 0; } to { transform: rotate(-5deg); } }
+  @keyframes drawRing { from { stroke-dasharray: 0 100; } to { stroke-dasharray: 100 0; } }
+  .cap-day { font-size: 12px; color: var(--brown); background: var(--yellow-soft); border-radius: 999px; padding: 4px 12px; align-self: center; }
+</style>

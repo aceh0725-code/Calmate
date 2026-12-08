@@ -22,3 +22,10 @@
   {/if}
   <button class="ghost" onclick={() => close('later')}>{t(ios ? 'inst.ok' : 'inst.later')}</button>
 </div>
+
+<style>
+  .inst-icon { width: 64px; height: 64px; border-radius: 16px; box-shadow: var(--shadow); margin-top: 6px; }
+  .install .pill, .install .ghost { align-self: stretch; }
+  .inst-steps { text-align: left; margin: 4px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; align-self: stretch; }
+  .inst-steps :global(i) { display: inline-flex; width: 22px; height: 22px; vertical-align: -5px; margin-right: 6px; color: #1a7cf0; }
+</style>

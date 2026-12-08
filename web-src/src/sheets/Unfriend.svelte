@@ -8,3 +8,7 @@
   <p class="hint">{t('fr.unfriendConfirm', { name })}</p>
   <button class="pill danger" onclick={() => close(true)}>{t('fr.unfriend')}</button>
 </div>
+
+<style>
+  .pill.danger { background: var(--red); color: #fff; }
+</style>

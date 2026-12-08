@@ -54,3 +54,12 @@
   <p class="hint">{t('ex.hint')}</p>
   <button class="pill">{t('ex.add')}</button>
 </form>
+
+<style>
+  .exlist { display: flex; flex-direction: column; gap: 4px; }
+  .exrow { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px dashed var(--line); }
+  .exrow :global(span) { flex: 1; }
+   .exrow :global(small) { color: var(--gray); }
+   .exrow :global(b) { color: #3b8fc8; font-size: 13px; }
+  .exrow .x :global(svg) { width: 16px; height: 16px; color: var(--gray); }
+</style>

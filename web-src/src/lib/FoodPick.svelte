@@ -46,3 +46,16 @@
     {/each}
   </ul>
 </div>
+
+<style>
+  /* Food name suggestions (nutrition DB) */
+  .fpickw { position: relative; }
+  .fpickw > :global(input) { width: 100%; }
+  .fsug { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30; margin: 0; padding: 4px 0; list-style: none; background: var(--card); border-radius: 14px; box-shadow: var(--shadow); max-height: 42dvh; overflow-y: auto; }
+  .fsug :global(li) { display: flex; justify-content: space-between; gap: 10px; padding: 10px 14px; cursor: pointer; }
+  .fsug :global(li) + :global(li) { border-top: 1px solid var(--line); }
+  .fsug :global(li:active) { background: var(--green-soft); }
+  .fsug :global(span) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fsug :global(small) { margin-left: 6px; color: var(--gray); }
+  .fsug :global(b) { flex: none; font-weight: 500; color: var(--brown); font-size: .9em; }
+</style>

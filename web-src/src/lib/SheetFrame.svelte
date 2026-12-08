@@ -10,3 +10,10 @@
 <div class="sheet-wrap" class:on={on && !out} onclick={(e) => e.target === e.currentTarget && onclose()}>
   <div class="sheet"><div class="grab"></div>{@render children()}</div>
 </div>
+
+<style>
+  .sheet-wrap { position: fixed; inset: 0; background: rgba(40,30,20,0); transition: background .2s; z-index: 10; display: flex; align-items: flex-end; justify-content: center; }
+  .sheet-wrap.on { background: rgba(40,30,20,.35); }
+  .sheet-wrap.on .sheet { transform: none; }
+  .grab { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 10px; }
+</style>

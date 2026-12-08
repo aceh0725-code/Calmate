@@ -71,3 +71,11 @@
   <textarea rows="2" maxlength="120" placeholder={t('note')} bind:value={note}></textarea>
   <button class="pill">{t('save')}</button>
 </form>
+
+<style>
+  .items { display: flex; flex-direction: column; gap: 8px; }
+  .item { display: grid; grid-template-columns: repeat(4, 1fr) 30px; gap: 6px; align-items: center; }
+  .item .x { grid-row: 1; grid-column: 5; color: var(--gray); }
+  .item .kc { grid-column: 1; }
+  .item .carb, .item .protein, .item .fat, .item .kc { padding: 10px 8px; }
+</style>

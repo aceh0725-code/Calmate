@@ -76,3 +76,24 @@
     <button class="pill edit" onclick={() => openSheet(EditSheet, { m, uid, day })}><i>{@html icon.edit}</i>{t('edit')}</button>
   </main>
 {/if}
+
+<style>
+  .memo.big { position: static; max-width: 80%; margin: 18px auto 0; font-size: 22px; padding: 12px 16px; display: block; transform: rotate(-2deg); }
+  /* detail */
+  .detail { min-height: 100dvh; background: linear-gradient(var(--tint, #fdf3e7) 0, var(--bg) 60%); max-width: none; }
+  .detail > :global(*) { max-width: 520px; margin-left: auto; margin-right: auto; }
+  .ring {
+    width: 250px; height: 250px; margin: 18px auto 10px; border-radius: 50%; display: grid; place-items: center;
+    border: 3px dashed rgba(255,255,255,.95); outline: 10px solid rgba(255,255,255,.35); outline-offset: -26px;
+  }
+  .dname { text-align: center; font-size: 38px; font-weight: 400; color: var(--brown); margin: 6px 0 0; line-height: 1.1; }
+  .dkcal { text-align: center; color: var(--gray); font-size: 26px; }
+  .nutri { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 26px 18px 0; }
+  .nutri :global(div) { display: flex; flex-direction: column; }
+  .nutri :global(small) { color: var(--gray); font-size: 12px; }
+  .nutri :global(b) { font-size: 26px; font-weight: 400; color: var(--brown); }
+  .pill.edit { display: flex; align-items: center; gap: 6px; margin: 30px auto 0; }
+  .pill.edit :global(svg) { width: 18px; height: 18px; }
+  /* Nutrients: 3 x 2 like nosh */
+  .nutri { row-gap: 18px; }
+</style>

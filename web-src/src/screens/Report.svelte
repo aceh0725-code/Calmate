@@ -117,3 +117,21 @@
     <p class="hint small">{t('rep.note')}</p>
   </section>
 </main>
+
+<style>
+  /* Weekly report */
+  .donut-row { display: flex; align-items: center; gap: 18px; margin-top: 8px; }
+  .donut :global(svg) { width: 120px; height: 120px; transform: rotate(-90deg); }
+  .donut :global(circle) { fill: none; stroke-width: 16; animation: ringIn 1s ease-out both; }
+  .d-carb { stroke: #ffc56b; background: #ffc56b; }
+   .d-protein { stroke: #7cc6f0; background: #7cc6f0; }
+   .d-fat { stroke: #f39a8a; background: #f39a8a; }
+  .d-none { stroke: #efe9e2; }
+  .legend { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+  .legend :global(div) { display: flex; align-items: center; gap: 6px; }
+  .legend :global(i) { width: 10px; height: 10px; border-radius: 3px; }
+  .legend :global(b) { margin-left: auto; padding-left: 10px; color: var(--brown); }
+  .legend :global(small) { color: var(--gray); font-size: 11px; margin-top: 4px; }
+  .tips { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; color: var(--brown); }
+  .hint.small { font-size: 11px; margin-top: 10px; }
+</style>

@@ -39,3 +39,20 @@
     </button>
   {/each}
 </div>
+
+<style>
+  .wd { display: flex; flex-direction: column; align-items: center; gap: 3px; color: var(--gray); position: relative; }
+  .wd :global(small) { font-size: 11px; }
+  .wd :global(b) {
+    width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%;
+    border: 1.5px solid var(--line); font-weight: 500; color: #8f857d; background: transparent;
+  }
+  .wd.sel :global(b) { background: #fff; border-color: #fff; color: var(--ink); font-weight: 700; box-shadow: 0 3px 10px rgba(0,0,0,.12); }
+  .wd.today::after { content: ''; position: absolute; bottom: -6px; width: 4px; height: 4px; border-radius: 50%; background: #ffb13d; }
+  .wd:disabled { opacity: .35; }
+  .wd :global(b) { position: relative; }
+  .dring { position: absolute; inset: -4px; pointer-events: none; }
+  .dring :global(svg) { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .dring :global(circle) { fill: none; stroke: #9ed873; stroke-width: 2.6; stroke-linecap: round; animation: ringIn .8s ease-out both; }
+  .dring.over :global(circle) { stroke: var(--red); }
+</style>

@@ -12,3 +12,12 @@
 {:else}
   <div class="ph" class:cutting><img src={photoUrl(meal.id)} alt="" decoding="async" bind:this={img} /></div>
 {/if}
+
+<style>
+  .ph.cutting::after {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.65) 50%, transparent 70%);
+    background-size: 250% 100%; animation: shine 1.2s linear infinite;
+  }
+  @keyframes shine { from { background-position: 150% 0; } to { background-position: -100% 0; } }
+</style>

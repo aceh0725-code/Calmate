@@ -131,3 +131,28 @@
   </section>
   <NavBar active="history" />
 </main>
+
+<style>
+  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px 2px; text-align: center; }
+  .cal-grid > :global(small) { font-size: 11px; color: var(--gray); }
+  .cd { display: flex; flex-direction: column; align-items: center; padding: 4px 0; border-radius: 12px; min-height: 46px; }
+  .cd :global(b) { font-size: 14px; font-weight: 500; width: 26px; height: 26px; line-height: 26px; border-radius: 50%; }
+  .cd :global(small) { font-size: 10px; color: var(--gray); min-height: 13px; }
+  .cd.ok :global(b) { background: var(--green-soft); color: #3f8a1e; }
+  .cd.over :global(b) { background: #ffe1dc; color: var(--red); }
+  .cd.today :global(b) { box-shadow: 0 0 0 2px #ffb13d inset; }
+  .cd:disabled { opacity: .35; }
+  .chart { width: 100%; height: auto; display: block; margin-top: 8px; }
+  .chart rect.ok { fill: #bfe6a3; }
+  .chart rect.over { fill: #ffb3a8; }
+  .chart .goal { stroke: #ffb13d; stroke-width: 1.5; stroke-dasharray: 4 4; }
+  .chart :global(text) { font-size: 10px; text-anchor: middle; fill: var(--gray); }
+  .chart text.v { fill: var(--brown); }
+  .chart .wline { fill: none; stroke: #5aaee0; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+  .chart .wdot { fill: #fff; stroke: #5aaee0; stroke-width: 2; }
+  .wsum { display: flex; align-items: baseline; gap: 8px; }
+  .wsum :global(span) { font-size: 26px; color: var(--brown); }
+  .wsum :global(small) { color: var(--gray); }
+  .stats.w5 { grid-template-columns: repeat(5, 1fr); border-top: 0; margin-top: 4px; padding-top: 0; }
+  .stats.w5 :global(b) { font-size: 20px; }
+</style>

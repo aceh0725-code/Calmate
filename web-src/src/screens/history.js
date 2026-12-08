@@ -7,7 +7,7 @@ import { t } from '../i18n.js';
 
 const cache = new Map(); // `${from}:${to}` -> { at, rows }
 /** Rows for a range, fetched again when older than 20 s (meals may have changed). */
-function rows(from, to) {
+export function rows(from, to) {
   const k = `${from}:${to}`;
   const c = cache.get(k);
   if (!c || (!c.loading && Date.now() - c.at > 20e3)) {

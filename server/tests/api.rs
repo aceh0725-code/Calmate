@@ -653,3 +653,30 @@ fn version_3_database_gets_water_weight_and_more_nutrients() {
     db.prepare("SELECT fiber, sugar, sodium FROM meal_items").unwrap();
     assert_eq!(calmate::users(&calmate::open(&cfg).unwrap()).unwrap().len(), 1); // users kept
 }
+
+#[tokio::test]
+async fn copy_a_meal() {
+    let t = setup().await;
+    let me = login(&t.app, "mine", "pw-me-123").await;
+    let st = login(&t.app, "stranger", "pw-stranger-123").await;
+    let (_, b, _) = send(&t.app, upload_with(&me, "2026-12-07", None, JPEG, Some(b"RIFF\x10\0\0\0WEBPVP8L-fake"))).await;
+    let id = json_of(&b)["id"].as_i64().unwrap();
+    let items = json!({"note": "또 먹음", "items": [{"label": "김밥", "grams": 230.0, "kcal": 420.0, "sodium": 900.0}]});
+    send(&t.app, req("PATCH", &format!("/api/meals/{id}"), Some(&me), Some(items))).await;
+
+    let (s, _, _) = send(&t.app, req("POST", &format!("/api/meals/{id}/copy"), Some(&st), None)).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    let (s, b, _) = send(&t.app, req("POST", &format!("/api/meals/{id}/copy"), Some(&me), None)).await;
+    assert_eq!(s, StatusCode::CREATED);
+    let copy = json_of(&b)["id"].as_i64().unwrap();
+
+    let (_, b, _) = send(&t.app, req("GET", "/api/days/2026-12-07", Some(&me), None)).await;
+    let day = json_of(&b);
+    assert_eq!(day["total_kcal"], 840.0);
+    let m = day["meals"].as_array().unwrap().iter().find(|m| m["id"] == copy).unwrap().clone();
+    assert_eq!((m["note"].as_str(), m["sticker"].as_bool(), m["items"][0]["sodium"].as_f64()), (Some("또 먹음"), Some(true), Some(900.0)));
+    let (s, b, _) = send(&t.app, req("GET", &format!("/api/meals/{copy}/photo"), Some(&me), None)).await;
+    assert_eq!((s, b.as_slice()), (StatusCode::OK, JPEG));
+    let (s, _, _) = send(&t.app, req("GET", &format!("/api/meals/{copy}/sticker"), Some(&me), None)).await;
+    assert_eq!(s, StatusCode::OK);
+}

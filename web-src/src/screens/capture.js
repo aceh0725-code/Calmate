@@ -76,7 +76,12 @@ async function review({ blob, bitmap, taken = null }) {
   me.stream?.getTracks().forEach((t) => t.stop());
   const photoUrl = URL.createObjectURL(blob);
   const stage = me.stage;
-  stage.replaceChildren(h('img', { class: 'shot', src: photoUrl }), h('div', { class: 'frame cutting' }), h('div', { class: 'cut-msg pen' }, t('cap.cutting')));
+  const msg = h('div', { class: 'cut-msg' }, h('i', { html: icon.sparkle }), h('span', null, t('cap.cutting')));
+  stage.replaceChildren(h('img', { class: 'shot', src: photoUrl }), h('div', { class: 'frame cutting' }), msg);
+  // The status pill cycles while the phone works, like a little progress story.
+  const steps = ['cap.cutting', 'cap.shaping', 'cap.almost'];
+  let step = 0;
+  const ticker = setInterval(() => { if (step < steps.length - 1) msg.lastChild.textContent = t(steps[++step]); }, 1600);
 
   // Form for the meal, like nosh's quick note.
   // An album photo goes to the day and meal it was taken at (EXIF), a new shot to now.
@@ -129,12 +134,22 @@ async function review({ blob, bitmap, taken = null }) {
     sticker = r.blob;
     sfx('pop');
     const url = URL.createObjectURL(r.blob);
-    stage.replaceChildren(h('img', { class: 'shot blur', src: photoUrl }), h('img', { class: 'sticker-pop', src: url }));
+    stage.replaceChildren(h('img', { class: 'shot shrink', src: photoUrl }), reveal(url));
   } catch (e) {
     console.warn('on-device cutout failed, the server will do it', e);
-    stage.querySelector('.cut-msg').textContent = t('cap.server');
+    msg.lastChild.textContent = t('cap.server');
     stage.querySelector('.frame').classList.remove('cutting');
   }
+  clearInterval(ticker);
   save.disabled = false;
   save.textContent = t('cap.stick');
+}
+
+/** The finished sticker: springs in tilted, a dashed outline draws itself around it, sparkles pop. */
+function reveal(url) {
+  const ring = `<svg class="st-ring" viewBox="0 0 100 100" preserveAspectRatio="none"><rect x="3" y="3" width="94" height="94" rx="22" pathLength="100"/></svg>`;
+  const spark = (x, y, d) => h('i', { class: 'spark', style: `left:${x}%;top:${y}%;animation-delay:${d}s`, html: icon.sparkle });
+  return h('div', { class: 'st-reveal' },
+    h('div', { class: 'st-tilt' }, h('img', { src: url }), h('div', { html: ring })),
+    spark(8, 18, 0.55), spark(86, 10, 0.7), spark(90, 78, 0.85));
 }

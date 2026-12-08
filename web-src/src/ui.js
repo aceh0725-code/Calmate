@@ -53,6 +53,7 @@ export const icon = {
   share: S('<path d="M12 15V4M8 7.5L12 4l4 3.5"/><path d="M6 11.5v6.5a2 2 0 002 2h8a2 2 0 002-2v-6.5"/>'),
   calendar: S('<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>'),
   cup: S('<path d="M6 4h12l-1.6 15a2 2 0 01-2 1.8H9.6a2 2 0 01-2-1.8z"/>'),
+  trash: S('<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5a1.5 1.5 0 001.5 1.5h6a1.5 1.5 0 001.5-1.5L17.5 7M10 11v6M14 11v6"/>'),
   sparkle: S('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>'),
 };
 
@@ -103,8 +104,11 @@ export function sheet(build) {
 }
 
 
-/** Week strip Mon..Sun around `day`; swipe or arrows change week. */
-export function weekStrip(day, today, onPick) {
+/**
+ * Week strip Mon..Sun around `day`; swipe changes week. `ratio(k)`, if given, is the
+ * share of the goal eaten that day, drawn as a ring round the date (red when over).
+ */
+export function weekStrip(day, today, onPick, ratio) {
   const d = parseDay(day);
   const mon = addDays(d, -((d.getDay() + 6) % 7));
   const cells = [];
@@ -116,7 +120,7 @@ export function weekStrip(day, today, onPick) {
       class: `wd${k === day ? ' sel' : ''}${k === today ? ' today' : ''}`,
       disabled: future,
       onclick: () => onPick(k),
-    }, h('small', null, t('dow')[x.getDay()]), h('b', null, x.getDate())));
+    }, h('small', null, t('dow')[x.getDay()]), h('b', null, x.getDate(), dayRing(ratio?.(k)))));
   }
   const el = h('div', { class: 'week' }, cells);
   let sx = null;
@@ -130,6 +134,13 @@ export function weekStrip(day, today, onPick) {
     onPick(k > today ? today : k);
   });
   return el;
+}
+
+function dayRing(r) {
+  if (!r) return null;
+  const C = 2 * Math.PI * 16;
+  return h('span', { class: `dring${r > 1 ? ' over' : ''}`, html:
+    `<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" stroke-dasharray="${Math.min(r, 1) * C} ${C}"/></svg>` });
 }
 
 export const parseDay = (k) => new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10));
@@ -151,3 +162,22 @@ export function mealTypeNow(t = new Date()) {
 export const kcalOf = (m) => Math.round((m.items || []).reduce((t, i) => t + (i.kcal || 0), 0));
 export const nameOf = (m) => (m.items && m.items.length ? m.items.map((i) => i.label).join(', ') : '');
 export const macro = (m, k) => Math.round((m.items || []).reduce((t, i) => t + (i[k] || 0), 0));
+
+const rolled = new Map();
+/**
+ * A number whose digits roll like an odometer from the value last shown under
+ * `key` (nosh-style: adding or deleting a meal, or changing day).
+ */
+export function roll(key, v) {
+  const s = String(v);
+  const old = String(rolled.get(key) ?? v).padStart(s.length, ' ').slice(-s.length);
+  rolled.set(key, v);
+  const at = (d) => `translateY(${-(d === ' ' ? 10 : +d) * (100 / 11)}%)`;
+  const strips = [...s].map((c, i) => {
+    const st = h('span', { class: 'strip' }, [...'0123456789 '].map((d) => h('i', null, d)));
+    st.style.transform = at(old[i]);
+    return { st, to: at(c) };
+  });
+  if (old !== s) requestAnimationFrame(() => requestAnimationFrame(() => strips.forEach(({ st, to }) => (st.style.transform = to))));
+  return h('span', { class: 'roll', 'aria-label': s }, strips.map(({ st }) => h('span', { class: 'dg' }, st)));
+}

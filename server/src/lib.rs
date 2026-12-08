@@ -233,6 +233,7 @@ pub fn router(state: AppState) -> Router {
         .route("/meals", post(meals::create))
         .route("/meals/{id}", patch(meals::update).delete(meals::remove))
         .route("/meals/{id}/photo", get(meals::photo))
+        .route("/meals/{id}/copy", post(meals::copy))
         .route("/meals/{id}/sticker", get(meals::sticker))
         .route("/days/{day}", get(meals::day))
         .route("/reactions", post(meals::react))

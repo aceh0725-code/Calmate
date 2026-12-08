@@ -230,6 +230,44 @@ pub(crate) async fn remove(State(st): State<AppState>, User(uid): User, Path(id)
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Eats the same again (nosh long-press "copy"): a new meal on the same day with the
+/// same photo, sticker, items and note, placed a little beside the original.
+pub(crate) async fn copy(State(st): State<AppState>, User(uid): User, Path(id): Path<i64>) -> Result<impl IntoResponse, ApiError> {
+    let (new_id, owner, sticker) = {
+        let mut db = st.db();
+        let owner = can_touch(&db, id, uid)?;
+        let tx = db.transaction()?;
+        let t = now();
+        tx.execute(
+            "INSERT INTO meals(user_id, day, meal_type, status, board_x, board_y, board_rot, board_scale, note, sticker, created_at, updated_by, updated_at)
+             SELECT user_id, day, meal_type, status, min(board_x + 0.08, 0.95), board_y, board_rot, board_scale, note, sticker, ?1, ?2, ?1
+             FROM meals WHERE id = ?3",
+            (t, uid, id),
+        )?;
+        let new_id = tx.last_insert_rowid();
+        tx.execute(
+            "INSERT INTO meal_items(meal_id, food_id, label, grams, kcal, carb, protein, fat, source, fiber, sugar, sodium)
+             SELECT ?1, food_id, label, grams, kcal, carb, protein, fat, source, fiber, sugar, sodium FROM meal_items WHERE meal_id = ?2 ORDER BY id",
+            (new_id, id),
+        )?;
+        let sticker: Option<String> = tx.query_row("SELECT sticker FROM meals WHERE id = ?1", [new_id], |r| r.get(0))?;
+        tx.commit()?;
+        (new_id, owner, sticker.is_some())
+    };
+    let mut files = vec![(st.0.photos.join(format!("{id}.jpg")), st.0.photos.join(format!("{new_id}.jpg")))];
+    if sticker {
+        files.push((st.0.stickers.join(id.to_string()), st.0.stickers.join(new_id.to_string())));
+    }
+    for (from, to) in files {
+        if let Err(e) = tokio::fs::copy(&from, &to).await {
+            st.db().execute("DELETE FROM meals WHERE id = ?1", [new_id])?;
+            return Err(e.into());
+        }
+    }
+    meal_changed(&st, uid, owner);
+    Ok((StatusCode::CREATED, Json(json!({ "id": new_id }))))
+}
+
 pub(crate) async fn photo(State(st): State<AppState>, User(uid): User, Path(id): Path<i64>) -> Result<impl IntoResponse, ApiError> {
     can_touch(&st.db(), id, uid)?;
     let bytes = tokio::fs::read(st.0.photos.join(format!("{id}.jpg"))).await.map_err(|_| ApiError::NotFound)?;

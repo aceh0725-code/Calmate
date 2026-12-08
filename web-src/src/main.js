@@ -9,6 +9,8 @@ import { detailScreen } from './screens/detail.js';
 import { captureScreen, stopCapture } from './screens/capture.js';
 import { friendsScreen } from './screens/friends.js';
 import { syncPush } from './push.js';
+import { initBgm } from './bgm.js';
+import { initInstall } from './install.js';
 
 const root = document.getElementById('app');
 let current = '';
@@ -74,6 +76,8 @@ export async function start() {
 }
 
 start();
+initBgm();
+initInstall();
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   navigator.serviceWorker.register('/sw.js');

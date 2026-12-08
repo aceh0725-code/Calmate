@@ -3,6 +3,8 @@ import { S, render, reloadMe } from '../store.js';
 import { h, sheet, toast } from '../ui.js';
 import { t, lang, setLang, LANGS } from '../i18n.js';
 import { pushState, enablePush, disablePush, syncPush, dropPush } from '../push.js';
+import { bgmOn, setBgm } from '../bgm.js';
+import { installed, installFromMenu } from '../install.js';
 
 /** CalJimi-style: set my goal and my friends' goals in one place. */
 export function goalSheet() {
@@ -40,6 +42,8 @@ export function menuSheet() {
     h('button', { class: 'row', onclick: () => { close(); location.hash = '#/friends'; } }, t('friendsMenu')),
     h('button', { class: 'row', onclick: () => { close(); goalSheet(); } }, t('goalMenu')),
     pushRow,
+    bgmRow(),
+    !installed() && h('button', { class: 'row', onclick: () => { close(); installFromMenu(); } }, t('inst.menu')),
     langSwitch(close),
     h('button', {
       class: 'row danger',
@@ -50,6 +54,12 @@ export function menuSheet() {
         location.reload();
       },
     }, t('logout'))));
+}
+
+function bgmRow() {
+  const state = () => h('span', { class: `state ${bgmOn() ? 'on' : 'off'}` }, t(bgmOn() ? 'push.on' : 'push.off'));
+  const row = h('button', { class: 'row', onclick: () => { setBgm(!bgmOn()); row.lastChild.replaceWith(state()); } }, t('bgm.row'), state());
+  return row;
 }
 
 async function showPush(row) {

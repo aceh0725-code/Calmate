@@ -309,3 +309,48 @@ html:lang(zh) .pen, html:lang(zh) .logo { font-family: 'Calmate Pen', 'PingFang 
 .install .pill, .install .ghost { align-self: stretch; }
 .inst-steps { text-align: left; margin: 4px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; align-self: stretch; }
 .inst-steps i { display: inline-flex; width: 22px; height: 22px; vertical-align: -5px; margin-right: 6px; color: #1a7cf0; }
+
+/* Water and weight under the day's book card */
+.body-log { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--card); border-radius: 22px; box-shadow: var(--shadow); padding: 12px 14px; margin-top: 12px; }
+.water { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--gray); min-width: 0; }
+.water small { font-size: 12px; white-space: nowrap; margin-right: 4px; }
+.cups { display: flex; gap: 1px; }
+.cup { width: 22px; height: 28px; color: #cfe3f0; display: grid; place-items: center; }
+.cup svg { width: 20px; height: 22px; }
+.cup.on { color: #5aaee0; }
+.cup.on svg path { fill: #cfeafb; }
+.weight { font-size: 13px; color: var(--gray); white-space: nowrap; }
+.weight b { font-size: 20px; font-weight: 400; color: var(--brown); }
+
+/* Nutrients: 3 x 2 like nosh */
+.nutri { row-gap: 18px; }
+
+/* History */
+.cal-head { display: flex; align-items: center; justify-content: space-between; margin: -6px -6px 4px; }
+.cal-head b { font-size: 24px; font-weight: 400; color: var(--brown); }
+.cal-head .ibtn:disabled { opacity: .3; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px 2px; text-align: center; }
+.cal-grid > small { font-size: 11px; color: var(--gray); }
+.cd { display: flex; flex-direction: column; align-items: center; padding: 4px 0; border-radius: 12px; min-height: 46px; }
+.cd b { font-size: 14px; font-weight: 500; width: 26px; height: 26px; line-height: 26px; border-radius: 50%; }
+.cd small { font-size: 10px; color: var(--gray); min-height: 13px; }
+.cd.ok b { background: var(--green-soft); color: #3f8a1e; }
+.cd.over b { background: #ffe1dc; color: var(--red); }
+.cd.today b { box-shadow: 0 0 0 2px #ffb13d inset; }
+.cd:disabled { opacity: .35; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 12px; border-top: 1px dashed var(--line); padding-top: 12px; text-align: center; }
+.stats small { display: block; font-size: 12px; color: var(--gray); }
+.stats b { font-size: 26px; font-weight: 400; color: var(--brown); }
+.stats span { font-size: 11px; color: var(--gray); margin-left: 2px; }
+.history .book { margin-bottom: 12px; min-height: 0; }
+.chart { width: 100%; height: auto; display: block; margin-top: 8px; }
+.chart rect.ok { fill: #bfe6a3; }
+.chart rect.over { fill: #ffb3a8; }
+.chart .goal { stroke: #ffb13d; stroke-width: 1.5; stroke-dasharray: 4 4; }
+.chart text { font-size: 10px; text-anchor: middle; fill: var(--gray); }
+.chart text.v { fill: var(--brown); }
+.chart .wline { fill: none; stroke: #5aaee0; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.chart .wdot { fill: #fff; stroke: #5aaee0; stroke-width: 2; }
+.wsum { display: flex; align-items: baseline; gap: 8px; }
+.wsum span { font-size: 26px; color: var(--brown); }
+.wsum small { color: var(--gray); }

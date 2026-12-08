@@ -1,4 +1,5 @@
 mod auth;
+mod body;
 mod cutout;
 mod foods;
 mod friends;
@@ -67,7 +68,8 @@ CREATE INDEX meals_user_day ON meals(user_id, day);
 CREATE TABLE meal_items(
   id INTEGER PRIMARY KEY, meal_id INTEGER NOT NULL REFERENCES meals(id) ON DELETE CASCADE,
   food_id INTEGER, label TEXT NOT NULL, grams REAL NOT NULL, kcal REAL NOT NULL,
-  carb REAL, protein REAL, fat REAL, source TEXT NOT NULL DEFAULT 'user');
+  carb REAL, protein REAL, fat REAL, source TEXT NOT NULL DEFAULT 'user',
+  fiber REAL, sugar REAL, sodium REAL /* mg */);
 CREATE INDEX meal_items_meal ON meal_items(meal_id);
 CREATE TABLE reactions(
   id INTEGER PRIMARY KEY, from_user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -95,6 +97,13 @@ CREATE TABLE push_subs(
 CREATE INDEX push_subs_user ON push_subs(user_id);
 ";
 
+/// Water and weight per day (schema version 4).
+const BODY: &str = "
+CREATE TABLE body_logs(
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, day TEXT NOT NULL,
+  water_ml INTEGER NOT NULL DEFAULT 0, weight REAL, PRIMARY KEY(user_id, day)) WITHOUT ROWID;
+";
+
 /// Opens (and creates on first run) the data directory and database.
 pub fn open(cfg: &Config) -> Result<AppState, Box<dyn std::error::Error>> {
     let photos = cfg.data_dir.join("photos");
@@ -105,13 +114,22 @@ pub fn open(cfg: &Config) -> Result<AppState, Box<dyn std::error::Error>> {
     db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;")?;
     let version: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     if version == 0 {
-        db.execute_batch(&format!("BEGIN; {SCHEMA} {FRIENDS} {} PRAGMA user_version=3; COMMIT;", foods::SCHEMA))?;
+        db.execute_batch(&format!("BEGIN; {SCHEMA} {FRIENDS} {} {BODY} PRAGMA user_version=4; COMMIT;", foods::SCHEMA))?;
     }
     if version == 1 {
         migrate_v1(&mut db)?;
     }
     if (1..=2).contains(&version) {
         db.execute_batch(&format!("BEGIN; {} PRAGMA user_version=3; COMMIT;", foods::SCHEMA))?;
+    }
+    if (1..=3).contains(&version) {
+        // The food table is rebuilt from the embedded data with fiber, sugar and sodium.
+        db.execute_batch(&format!(
+            "BEGIN; DROP TABLE foods; {} ALTER TABLE meal_items ADD COLUMN fiber REAL;
+             ALTER TABLE meal_items ADD COLUMN sugar REAL; ALTER TABLE meal_items ADD COLUMN sodium REAL;
+             {BODY} PRAGMA user_version=4; COMMIT;",
+            foods::SCHEMA
+        ))?;
     }
     foods::load_if_empty(&mut db)?;
     Ok(AppState(Arc::new(Inner {
@@ -218,6 +236,8 @@ pub fn router(state: AppState) -> Router {
         .route("/meals/{id}/sticker", get(meals::sticker))
         .route("/days/{day}", get(meals::day))
         .route("/reactions", post(meals::react))
+        .route("/body/{day}", put(body::set))
+        .route("/history", get(body::history))
         .route("/foods", get(foods::search))
         .route("/friends/requests", post(friends::request))
         .route("/friends/requests/{id}", delete(friends::drop_request))

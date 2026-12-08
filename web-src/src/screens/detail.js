@@ -41,7 +41,8 @@ export function detailScreen(id) {
   const bg = tint(id, st.tagName === 'IMG' ? st : st.querySelector('img'));
   const whose = uid === S.me.id ? '' : t('whose', { name: friendOf(uid)?.nickname });
   const name = nameOf(m);
-  const num = (k, unit = 'g') => `${macro(m, k)}${unit}`;
+  // '–' when no item has the value (typed by hand, or not in the DB).
+  const num = (k, unit = 'g') => (m.items.some((i) => i[k] != null) ? `${macro(m, k)}${unit}` : '–');
 
   return h('main', { class: 'detail', style: bg ? `--tint:${bg}` : '' },
     h('header', { class: 'top' },
@@ -52,7 +53,8 @@ export function detailScreen(id) {
     h('h1', { class: `pen dname${name ? '' : ' dim'}` }, name || t('noName')),
     h('div', { class: 'dkcal pen' }, `${kcalOf(m)} kcal`),
     h('div', { class: 'nutri' },
-      [[t('carb'), num('carb')], [t('protein'), num('protein')], [t('fat'), num('fat')]].map(([l, v]) =>
+      [[t('carb'), num('carb')], [t('protein'), num('protein')], [t('fat'), num('fat')],
+        [t('fiber'), num('fiber')], [t('sugar'), num('sugar')], [t('sodium'), num('sodium', 'mg')]].map(([l, v]) =>
         h('div', null, h('small', null, l), h('b', { class: 'pen' }, v)))),
     m.note && h('div', { class: 'memo big pen' }, m.note),
     h('button', { class: 'pill edit', onclick: () => editSheet(m, uid, day) }, h('i', { html: icon.edit }), t('edit')));
@@ -77,7 +79,7 @@ function editSheet(m, uid, day) {
   let type = m.meal_type;
   const rows = h('div', { class: 'items' });
   const addRow = (i = {}) => {
-    const row = h('div', { class: 'item', 'data-food': i.food_id, 'data-grams': i.grams },
+    const row = h('div', { class: 'item', 'data-food': i.food_id, 'data-grams': i.grams, 'data-extra': JSON.stringify(extra(i)) },
       h('input', { class: 'kc', type: 'number', inputmode: 'decimal', step: 'any', placeholder: 'kcal', value: i.kcal ?? '' }),
       ...['carb', 'protein', 'fat'].map((k, n) =>
         h('input', { class: k, type: 'number', inputmode: 'decimal', step: 'any', placeholder: t(['carb1', 'protein1', 'fat1'][n]), value: i[k] ?? '' })),
@@ -86,6 +88,7 @@ function editSheet(m, uid, day) {
     row.prepend(foodPick(h('input', { class: 'label', placeholder: t('foodName'), value: i.label ?? '' }), (f) => {
       row.dataset.food = f?.id ?? '';
       row.dataset.grams = f?.amount ?? 0;
+      row.dataset.extra = JSON.stringify(f ? extra(f) : {});
       if (f) for (const k of ['kcal', 'carb', 'protein', 'fat']) row.querySelector(k === 'kcal' ? '.kc' : '.' + k).value = f[k] ?? '';
     }));
     rows.append(row);
@@ -102,7 +105,7 @@ function editSheet(m, uid, day) {
     onsubmit: async (e) => {
       e.preventDefault();
       const items = [...rows.children]
-        .map((r) => ({ label: r.querySelector('.label').value.trim(), grams: +r.dataset.grams || 0, food_id: +r.dataset.food || null, kcal: val(r, 'kc') ?? 0, carb: val(r, 'carb'), protein: val(r, 'protein'), fat: val(r, 'fat') }))
+        .map((r) => ({ label: r.querySelector('.label').value.trim(), grams: +r.dataset.grams || 0, food_id: +r.dataset.food || null, kcal: val(r, 'kc') ?? 0, carb: val(r, 'carb'), protein: val(r, 'protein'), fat: val(r, 'fat'), ...JSON.parse(r.dataset.extra || '{}') }))
         .filter((i) => i.label);
       try {
         await api(`/meals/${m.id}`, { method: 'PATCH', json: { items, note: note.value.trim(), meal_type: type, status: items.length ? 'confirmed' : 'pending' } });
@@ -121,3 +124,6 @@ function editSheet(m, uid, day) {
   note,
   h('button', { class: 'pill' }, t('save'))));
 }
+
+/** Nutrients the edit sheet has no box for; they stay with the food. */
+const extra = (i) => ({ fiber: i.fiber ?? null, sugar: i.sugar ?? null, sodium: i.sodium ?? null });

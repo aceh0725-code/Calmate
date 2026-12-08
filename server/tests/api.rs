@@ -412,6 +412,7 @@ fn trial_database_moves_to_many_friends() {
             "CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
                kcal_goal INTEGER NOT NULL, created_at INTEGER NOT NULL, friend_id INTEGER REFERENCES users(id) ON DELETE SET NULL);
              INSERT INTO users VALUES(1, '나', 'x', 1800, 0, 2), (2, '친구', 'x', 1500, 0, 1), (3, 'solo', 'x', 2000, 0, NULL);
+             CREATE TABLE meal_items(id INTEGER PRIMARY KEY, meal_id INTEGER NOT NULL, label TEXT NOT NULL);
              PRAGMA user_version=1;",
         )
         .unwrap();
@@ -558,6 +559,8 @@ async fn food_search_fills_in_one_serving() {
     assert!(first["maker"].is_null());
     assert_eq!(first["amount"], 400.0);
     assert_eq!(first["kcal"], 244.0);
+    assert_eq!(first["sodium"], 1964.0); // 491 mg per 100 g
+    assert_eq!(first["fiber"], 8.4);
     assert!(foods.as_array().unwrap().len() <= 20);
     eprintln!("food search took {took:?}");
 
@@ -569,4 +572,84 @@ async fn food_search_fills_in_one_serving() {
 
     let (_, b, _) = send(&t.app, req("GET", "/api/foods?q=%20", Some(&me), None)).await;
     assert_eq!(json_of(&b), json!([]));
+}
+
+#[tokio::test]
+async fn water_weight_and_history() {
+    let t = setup().await;
+    let me = login(&t.app, "mine", "pw-me-123").await;
+    let fr = login(&t.app, "friend", "pw-friend-123").await;
+    let st = login(&t.app, "stranger", "pw-stranger-123").await;
+    let my_id = me_of(&t.app, &me).await["id"].as_i64().unwrap();
+
+    let put = |c: &str, day: &str, v: Value| req("PUT", &format!("/api/body/{day}"), Some(c), Some(v));
+    let (s, b, _) = send(&t.app, put(&me, "2026-12-07", json!({"water_ml": 500}))).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(json_of(&b), json!({"water_ml": 500, "weight": null}));
+    // Weight alone keeps the water; 0 clears the weight.
+    send(&t.app, put(&me, "2026-12-07", json!({"weight": 61.5}))).await;
+    send(&t.app, put(&me, "2026-12-05", json!({"weight": 62.0}))).await;
+    let (_, b, _) = send(&t.app, put(&me, "2026-12-05", json!({"weight": 0}))).await;
+    assert_eq!(json_of(&b)["weight"], Value::Null);
+    let (s, _, _) = send(&t.app, put(&me, "2026-12-07", json!({"water_ml": -1}))).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+
+    let (_, b, _) = send(&t.app, req("GET", "/api/days/2026-12-07", Some(&me), None)).await;
+    let day = json_of(&b);
+    assert_eq!((day["water_ml"].clone(), day["weight"].clone()), (json!(500), json!(61.5)));
+
+    // A meal with fiber, sugar and sodium.
+    let (_, b, _) = send(&t.app, upload(&me, "2026-12-07")).await;
+    let id = json_of(&b)["id"].as_i64().unwrap();
+    let items = json!({"items": [{"label": "김치찌개", "grams": 400.0, "kcal": 244.0, "carb": 11.9, "protein": 15.1, "fat": 15.0,
+                                   "fiber": 8.4, "sugar": 3.0, "sodium": 1964.0}]});
+    send(&t.app, req("PATCH", &format!("/api/meals/{id}"), Some(&me), Some(items))).await;
+    let (_, b, _) = send(&t.app, req("GET", "/api/days/2026-12-07", Some(&me), None)).await;
+    assert_eq!(json_of(&b)["meals"][0]["items"][0]["sodium"], 1964.0);
+
+    let url = |u: i64| format!("/api/history?user={u}&from=2026-12-01&to=2026-12-31");
+    let (s, b, _) = send(&t.app, req("GET", &url(my_id), Some(&fr), None)).await; // a friend may look
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(
+        json_of(&b),
+        json!([
+            {"day": "2026-12-05", "kcal": 0, "carb": 0, "protein": 0, "fat": 0, "meals": 0, "water_ml": 0, "weight": null},
+            {"day": "2026-12-07", "kcal": 244.0, "carb": 11.9, "protein": 15.1, "fat": 15.0, "meals": 1, "water_ml": 500, "weight": 61.5},
+        ])
+    );
+    let (s, _, _) = send(&t.app, req("GET", &url(my_id), Some(&st), None)).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    let (s, _, _) = send(&t.app, req("GET", "/api/history?from=2026-12-31&to=2026-12-01", Some(&me), None)).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+}
+
+#[test]
+fn version_3_database_gets_water_weight_and_more_nutrients() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = calmate::Config { data_dir: dir.path().join("d"), web_dir: dir.path().join("w"), secure_cookie: false };
+    let state = calmate::open(&cfg).unwrap();
+    calmate::add_user(&state, "anna", "pw-anna-123", 1800).unwrap();
+    drop(state);
+    {
+        // Turn the fresh v4 database back into what v3 looked like.
+        let db = rusqlite::Connection::open(dir.path().join("d").join("calmate.db")).unwrap();
+        db.execute_batch(
+            "DROP TABLE body_logs; ALTER TABLE meal_items DROP COLUMN fiber; ALTER TABLE meal_items DROP COLUMN sugar;
+             ALTER TABLE meal_items DROP COLUMN sodium; DROP TABLE foods;
+             CREATE TABLE foods(id INTEGER PRIMARY KEY, name TEXT NOT NULL, maker TEXT, unit TEXT NOT NULL, serving REAL,
+               kcal REAL NOT NULL, carb REAL, protein REAL, fat REAL);
+             INSERT INTO foods VALUES(1, 'old', NULL, 'g', NULL, 1, NULL, 1, NULL);
+             PRAGMA user_version=3;",
+        )
+        .unwrap();
+    }
+    calmate::open(&cfg).unwrap();
+    let db = rusqlite::Connection::open(dir.path().join("d").join("calmate.db")).unwrap();
+    let v: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+    let n: i64 = db.query_row("SELECT count(*) FROM foods WHERE sodium IS NOT NULL", [], |r| r.get(0)).unwrap();
+    assert_eq!(v, 4);
+    assert!(n > 10_000, "foods reloaded with sodium: {n}");
+    db.execute("INSERT INTO body_logs(user_id, day, water_ml) VALUES(1, '2026-12-07', 250)", []).unwrap();
+    db.prepare("SELECT fiber, sugar, sodium FROM meal_items").unwrap();
+    assert_eq!(calmate::users(&calmate::open(&cfg).unwrap()).unwrap().len(), 1); // users kept
 }

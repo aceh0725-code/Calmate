@@ -8,6 +8,7 @@ import { friendScreen } from './screens/friend.js';
 import { detailScreen } from './screens/detail.js';
 import { captureScreen, stopCapture } from './screens/capture.js';
 import { friendsScreen } from './screens/friends.js';
+import { historyScreen } from './screens/history.js';
 import { syncPush } from './push.js';
 import { initBgm } from './bgm.js';
 import { initInstall } from './install.js';
@@ -23,6 +24,7 @@ function screen() {
   switch (name) {
     case 'friend': return friendScreen();
     case 'friends': return friendsScreen();
+    case 'history': return historyScreen();
     case 'meal': return detailScreen(+arg);
     case 'capture': return captureScreen(arg ? +arg : 0);
     default: return homeScreen();

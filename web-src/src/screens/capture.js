@@ -97,7 +97,8 @@ async function review({ blob, bitmap }) {
       // A changed kcal means a bigger or smaller portion: scale the rest with it.
       const k = food.kcal ? items[0].kcal / food.kcal : 1;
       const of = (v) => v == null ? null : Math.round(v * k * 10) / 10;
-      Object.assign(items[0], { food_id: food.id, grams: of(food.amount), carb: of(food.carb), protein: of(food.protein), fat: of(food.fat) });
+      Object.assign(items[0], { food_id: food.id, grams: of(food.amount), carb: of(food.carb), protein: of(food.protein), fat: of(food.fat),
+        fiber: of(food.fiber), sugar: of(food.sugar), sodium: of(food.sodium) });
     }
     await outbox.add({
       day: S.day > S.today ? S.today : S.day,

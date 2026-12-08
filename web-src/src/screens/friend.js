@@ -7,6 +7,7 @@ import { h, icon, navBar, weekStrip, toast, kcalOf, nameOf, mealLabel, macro, RE
 import { t } from '../i18n.js';
 import { stickerOf } from './home.js';
 import { goalSheet } from './sheets.js';
+import { sfx } from '../sound.js';
 
 export function friendScreen() {
   const f = curFriend();
@@ -58,7 +59,7 @@ export function friendScreen() {
       : (reacts.length
         ? h('div', { class: 'list' }, reacts.map(reactRow))
         : h('div', { class: 'empty pen' }, t('noReact'), h('small', null, t('noReactHint')))),
-    h('div', { class: 'react-bar' }, REACTIONS.map((r) =>
+    h('div', { class: 'react-bar' }, REACTIONS.filter((r) => r.kind !== 'poke' || !meals.length).map((r) =>
       h('button', { class: 'react', onclick: () => send(r, f) }, reactionIcon(r), h('small', null, reactionLabel(r.kind))))),
     h('a', { class: 'add-for', href: `#/capture/${f.id}` }, t('recordFor', { name: f.nickname })),
     navBar('friend', S.me.incoming.length));

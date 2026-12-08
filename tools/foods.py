@@ -7,7 +7,8 @@ downloaded as JSON from the dataset page (two pages of 10,000 rows).
 
 Keeps one row per (name, maker): measured values beat calculated ones, and
 restaurant values beat school or company meals. Columns: id, name, maker,
-unit (g/ml), serving, then kcal, carb, protein, fat per 100 g or ml.
+unit (g/ml), serving, then kcal, carb, protein, fat, fiber, sugar (g) and
+sodium (mg) per 100 g or ml.
 """
 import gzip, json, re, sys
 from pathlib import Path
@@ -32,7 +33,8 @@ for f in sys.argv[1:]:
         unit = r['NUT_CON_SRTR_QUA'].removeprefix('100')
         m = re.fullmatch(r'(\d+(?:\.\d+)?)(g|ml)', r['FOOD_SIZE'])
         serving = m.group(1) if m else ''
-        row = [re.sub(r'\D', '', r['FOOD_CD']), name, maker, unit, serving, r['ENERC'], num(r['CHOCDF']), r['PROT'], num(r['FATCE'])]
+        row = [re.sub(r'\D', '', r['FOOD_CD']), name, maker, unit, serving, r['ENERC'], num(r['CHOCDF']), r['PROT'], num(r['FATCE']),
+               num(r['FIBTG']), num(r['SUGAR']), num(r['NAT'])]
         best[key] = (r['FOOD_ORIGIN_CD'], row)
 
 rows = sorted((v[1] for v in best.values()), key=lambda r: r[0])

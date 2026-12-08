@@ -10,13 +10,14 @@ use serde_json::{Value, json};
 use crate::auth::User;
 use crate::{ApiError, AppState};
 
-/// id, name, maker, unit (g/ml), serving, then kcal, carb, protein, fat per 100 g or ml.
+/// id, name, maker, unit (g/ml), serving, then kcal, carb, protein, fat, fiber,
+/// sugar (g) and sodium (mg) per 100 g or ml.
 const DATA: &[u8] = include_bytes!("../assets/foods.tsv.gz");
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE foods(
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, maker TEXT, unit TEXT NOT NULL, serving REAL,
-  kcal REAL NOT NULL, carb REAL, protein REAL, fat REAL);
+  kcal REAL NOT NULL, carb REAL, protein REAL, fat REAL, fiber REAL, sugar REAL, sodium REAL);
 ";
 
 /// Fills the foods table on first start (about 17,000 rows).
@@ -28,14 +29,14 @@ pub(crate) fn load_if_empty(db: &mut Connection) -> Result<(), Box<dyn std::erro
     flate2::read::GzDecoder::new(DATA).read_to_string(&mut text)?;
     let tx = db.transaction()?;
     {
-        let mut ins = tx.prepare("INSERT INTO foods VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)")?;
+        let mut ins = tx.prepare("INSERT INTO foods VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)")?;
         let opt = |s: &str| (!s.is_empty()).then(|| s.to_owned());
         for line in text.lines() {
             let f: Vec<&str> = line.split('\t').collect();
-            let [id, name, maker, unit, serving, kcal, carb, protein, fat] = f[..] else {
+            let [id, name, maker, unit, serving, kcal, carb, protein, fat, fiber, sugar, sodium] = f[..] else {
                 return Err(format!("bad food row: {line}").into());
             };
-            ins.execute((id.parse::<i64>()?, name, opt(maker), unit, opt(serving), kcal, opt(carb), protein, opt(fat)))?;
+            ins.execute(rusqlite::params![id.parse::<i64>()?, name, opt(maker), unit, opt(serving), kcal, opt(carb), protein, opt(fat), opt(fiber), opt(sugar), opt(sodium)])?;
         }
     }
     tx.commit()?;
@@ -58,7 +59,7 @@ pub(crate) async fn search(State(st): State<AppState>, User(_): User, Query(s): 
     }
     let filter = (0..words.len()).map(|i| format!("instr(name || ' ' || ifnull(maker, ''), ?{}) > 0", i + 2)).collect::<Vec<_>>().join(" AND ");
     let sql = format!(
-        "SELECT id, name, maker, unit, ifnull(serving, 100), kcal, carb, protein, fat FROM foods WHERE {filter}
+        "SELECT id, name, maker, unit, ifnull(serving, 100), kcal, carb, protein, fat, fiber, sugar, sodium FROM foods WHERE {filter}
          ORDER BY name = ?1 DESC, instr(name, ?1) = 1 DESC, maker IS NOT NULL, length(name), name LIMIT 20"
     );
     let db = st.db();
@@ -74,6 +75,7 @@ pub(crate) async fn search(State(st): State<AppState>, User(_): User, Query(s): 
                 "unit": r.get::<_, String>(3)?, "amount": amount,
                 "kcal": (r.get::<_, f64>(5)? * amount / 100.0).round(),
                 "carb": per(r.get(6)?), "protein": per(r.get(7)?), "fat": per(r.get(8)?),
+                "fiber": per(r.get(9)?), "sugar": per(r.get(10)?), "sodium": per(r.get(11)?),
             }))
         })?
         .collect::<Result<Vec<_>, _>>()?;

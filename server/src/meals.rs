@@ -13,7 +13,7 @@ use crate::{ApiError, AppState, check_access, cutout, friends, now};
 const MEAL_TYPES: [&str; 4] = ["breakfast", "lunch", "dinner", "snack"];
 
 /// `YYYY-MM-DD` with a plausible month and day.
-fn valid_day(d: &str) -> bool {
+pub(crate) fn valid_day(d: &str) -> bool {
     let b = d.as_bytes();
     if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
         return false;
@@ -132,6 +132,9 @@ struct Item {
     carb: Option<f64>,
     protein: Option<f64>,
     fat: Option<f64>,
+    fiber: Option<f64>,
+    sugar: Option<f64>,
+    sodium: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -196,10 +199,11 @@ pub(crate) async fn update(
     if let Some(items) = &p.items {
         tx.execute("DELETE FROM meal_items WHERE meal_id = ?1", [id])?;
         let mut ins = tx.prepare(
-            "INSERT INTO meal_items(meal_id, food_id, label, grams, kcal, carb, protein, fat) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            "INSERT INTO meal_items(meal_id, food_id, label, grams, kcal, carb, protein, fat, fiber, sugar, sodium)
+             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
         )?;
         for i in items {
-            ins.execute((id, i.food_id, &i.label, i.grams, i.kcal, i.carb, i.protein, i.fat))?;
+            ins.execute(rusqlite::params![id, i.food_id, &i.label, i.grams, i.kcal, i.carb, i.protein, i.fat, i.fiber, i.sugar, i.sodium])?;
         }
     }
     tx.commit()?;
@@ -296,7 +300,7 @@ pub(crate) async fn day(
          FROM meals WHERE user_id = ?1 AND day = ?2 ORDER BY created_at, id",
     )?;
     let mut items_q = db.prepare(
-        "SELECT food_id, label, grams, kcal, carb, protein, fat, source FROM meal_items WHERE meal_id = ?1 ORDER BY id",
+        "SELECT food_id, label, grams, kcal, carb, protein, fat, source, fiber, sugar, sodium FROM meal_items WHERE meal_id = ?1 ORDER BY id",
     )?;
     let mut total = 0.0;
     let mut meals = Vec::new();
@@ -323,6 +327,8 @@ pub(crate) async fn day(
                     "grams": r.get::<_, f64>(2)?, "kcal": r.get::<_, f64>(3)?,
                     "carb": r.get::<_, Option<f64>>(4)?, "protein": r.get::<_, Option<f64>>(5)?,
                     "fat": r.get::<_, Option<f64>>(6)?, "source": r.get::<_, String>(7)?,
+                    "fiber": r.get::<_, Option<f64>>(8)?, "sugar": r.get::<_, Option<f64>>(9)?,
+                    "sodium": r.get::<_, Option<f64>>(10)?,
                 }))
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -337,5 +343,6 @@ pub(crate) async fn day(
             Ok(json!({ "from": r.get::<_, i64>(0)?, "kind": r.get::<_, String>(1)?, "at": r.get::<_, i64>(2)? }))
         })?
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(Json(json!({ "day": day, "meals": meals, "total_kcal": total, "reactions": reactions })))
+    let (water_ml, weight) = crate::body::of_day(&db, owner, &day)?;
+    Ok(Json(json!({ "day": day, "meals": meals, "total_kcal": total, "reactions": reactions, "water_ml": water_ml, "weight": weight })))
 }

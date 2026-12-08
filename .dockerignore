@@ -1,0 +1,7 @@
+server/target
+web-src/node_modules
+web-src/dist
+web-src/public/bench
+web-src/public/models/silueta.onnx
+data
+.git

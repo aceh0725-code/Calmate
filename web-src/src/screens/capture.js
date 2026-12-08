@@ -1,0 +1,119 @@
+// nosh-style capture: live camera inside a dashed frame, shutter / album.
+// The phone cuts the sticker out itself (client → laptop → NAS order); if it
+// can't, the photo goes up alone and the server cuts it out.
+import * as outbox from '../outbox.js';
+import { S, refreshLocal, sync, render } from '../store.js';
+import { h, icon, toast, MEAL_TYPES, mealTypeNow } from '../ui.js';
+
+let cap = null; // { el, stream, forFriend }
+
+export function stopCapture() {
+  cap?.stream?.getTracks().forEach((t) => t.stop());
+  cap = null;
+}
+
+const close = () => history.length > 1 ? history.back() : (location.hash = '#/');
+
+export function captureScreen(forFriend) {
+  if (cap && cap.forFriend === forFriend) return cap.el;
+  stopCapture();
+  const video = h('video', { playsinline: true, muted: true, autoplay: true });
+  const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: () => file.files[0] && fromFile(file.files[0]) });
+  const stage = h('div', { class: 'stage' }, video, h('div', { class: 'frame' }));
+  const el = h('main', { class: 'capture' },
+    h('div', { class: 'cap-top' }, forFriend ? `${S.me.friend?.name ?? '친구'}의 식사 기록` : '찍으면 스티커가 돼요'),
+    stage,
+    h('div', { class: 'cap-bar' },
+      h('button', { class: 'ibtn', 'aria-label': '닫기', onclick: close, html: icon.close }),
+      h('button', { class: 'shutter', 'aria-label': '찍기', onclick: shoot }),
+      h('button', { class: 'ibtn', 'aria-label': '앨범', onclick: () => file.click(), html: icon.album }),
+      file));
+  cap = { el, stage, video, forFriend };
+
+  navigator.mediaDevices?.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false })
+    .then((s) => {
+      if (!cap || cap.el !== el) return s.getTracks().forEach((t) => t.stop());
+      cap.stream = s;
+      video.srcObject = s;
+    })
+    .catch(() => stage.append(h('p', { class: 'nocam pen' }, '카메라를 쓸 수 없어요', h('br'), '오른쪽 아래 앨범에서 골라 주세요')));
+  return el;
+}
+
+/** Long side ≤ 1024px JPEG (about 150KB) plus the bitmap for the cutout. */
+async function shrink(source, w, hgt) {
+  const k = Math.min(1, 1024 / Math.max(w, hgt));
+  const c = h('canvas', { width: Math.round(w * k), height: Math.round(hgt * k) });
+  c.getContext('2d').drawImage(source, 0, 0, c.width, c.height);
+  const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
+  return { blob, bitmap: await createImageBitmap(c) };
+}
+
+async function shoot() {
+  const v = cap?.video;
+  if (!v?.videoWidth) return toast('카메라가 아직 준비 중이에요');
+  const shot = await shrink(v, v.videoWidth, v.videoHeight);
+  review(shot);
+}
+
+async function fromFile(f) {
+  try {
+    const bm = await createImageBitmap(f, { imageOrientation: 'from-image' });
+    review(await shrink(bm, bm.width, bm.height));
+  } catch {
+    toast('이 사진은 열 수 없어요');
+  }
+}
+
+async function review({ blob, bitmap }) {
+  const me = cap;
+  me.stream?.getTracks().forEach((t) => t.stop());
+  const photoUrl = URL.createObjectURL(blob);
+  const stage = me.stage;
+  stage.replaceChildren(h('img', { class: 'shot', src: photoUrl }), h('div', { class: 'frame cutting' }), h('div', { class: 'cut-msg pen' }, '스티커로 오리는 중…'));
+
+  // Form for the meal, like nosh's quick note.
+  let type = mealTypeNow();
+  const chips = h('div', { class: 'chips' }, MEAL_TYPES.map(([k, l]) =>
+    h('button', { type: 'button', class: k === type ? 'on' : '', onclick: (e) => { type = k; [...chips.children].forEach((c) => c.classList.toggle('on', c === e.currentTarget)); } }, l)));
+  const name = h('input', { placeholder: '무엇을 먹었나요? (예: 김치찌개)', maxlength: 60 });
+  const kcal = h('input', { placeholder: 'kcal', type: 'number', inputmode: 'numeric', min: 0 });
+  const note = h('textarea', { placeholder: '한 줄 메모 (스티커 옆에 붙어요)', rows: 2, maxlength: 120 });
+  let sticker = null;
+  const save = h('button', { class: 'pill', disabled: true }, '오리는 중…');
+  save.onclick = async () => {
+    save.disabled = true;
+    const items = name.value.trim() ? [{ label: name.value.trim(), grams: 0, kcal: +kcal.value || 0 }] : [];
+    await outbox.add({
+      day: S.day > S.today ? S.today : S.day,
+      meal_type: type,
+      owner: me.forFriend ? S.me.friend?.id : undefined,
+      photo: blob,
+      sticker,
+      items,
+      note: note.value.trim(),
+    });
+    URL.revokeObjectURL(photoUrl);
+    stopCapture();
+    location.hash = me.forFriend ? '#/friend' : '#/';
+    await refreshLocal();
+    sync();
+  };
+  me.el.querySelector('.cap-bar').replaceWith(h('div', { class: 'cap-form' }, chips, name, kcal, note,
+    h('div', { class: 'cap-actions' }, h('button', { class: 'ghost', onclick: () => { stopCapture(); render(); } }, '다시 찍기'), save)));
+
+  try {
+    const { makeSticker } = await import('../cutout.js'); // ~15MB WASM, loaded only here
+    const r = await Promise.race([makeSticker(bitmap), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 25000))]);
+    if (!r) throw new Error('no food found');
+    sticker = r.blob;
+    const url = URL.createObjectURL(r.blob);
+    stage.replaceChildren(h('img', { class: 'shot blur', src: photoUrl }), h('img', { class: 'sticker-pop', src: url }));
+  } catch (e) {
+    console.warn('on-device cutout failed, the server will do it', e);
+    stage.querySelector('.cut-msg').textContent = '서버에서 오릴게요';
+    stage.querySelector('.frame').classList.remove('cutting');
+  }
+  save.disabled = false;
+  save.textContent = '붙이기';
+}

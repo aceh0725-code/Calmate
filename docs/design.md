@@ -38,7 +38,7 @@
 | DB | SQLite (rusqlite, WAL, FTS5) | 사용자 2명. Postgres 컨테이너(100MB+)가 필요 없다 |
 | 이미지 | 폰에서 1024px로 줄여 업로드, 서버는 저장만 | J3455(AVX 없음)에 인코딩 부담을 주지 않는다 |
 | 실시간 | SSE(앱 열려 있을 때) + Web Push(닫혀 있을 때) | WebSocket보다 단순·가볍다. 아이폰은 iOS 16.4+ 홈 화면 추가 시 푸시 가능 |
-| 클라이언트 | Svelte 5 + Vite PWA | photos-rs와 같은 스택. 런타임이 작다 |
+| 클라이언트 | 순수 JS(프레임워크 없음) + Vite 빌드 PWA, 폰에서 누끼(u2netp, onnxruntime-web) | 같은 화면 측정에서 번들·힙·갱신 속도 모두 가장 작다 |
 | 컨테이너 | `scratch` + x86_64 musl 정적 바이너리, GitHub Actions → ghcr | 이미지 약 10MB |
 | AI 워커 | Rust 실행 파일 + llama.cpp b13045 CPU 빌드 | 벤치마크 결과: 사진당 평균 19초, 최대 4.2GB |
 
@@ -60,15 +60,15 @@
 ## 4. 데이터 모델 (SQLite)
 
 ```sql
-users(id, name, password_hash /*argon2id*/, kcal_goal, created_at)
+users(id, name, password_hash /*argon2id*/, kcal_goal, created_at,
+      friend_id /*묶인 친구, 서버 명령 `calmate pair a b`로만 설정*/)
 sessions(token_hash, user_id, expires_at)
-friendships(user_a, user_b, status /*pending|active*/, created_at)   -- 2인 묶음
-invites(code, from_user, expires_at)
 
-meals(id, user_id, eaten_at, meal_type /*아침|점심|저녁|간식*/,
+meals(id, user_id, day /*사용자 현지 날짜, 새벽 1시 경계*/, eaten_at, meal_type /*아침|점심|저녁|간식*/,
       photo, sticker /*nullable*/, status /*pending|review|confirmed*/,
       board_x, board_y, board_rot, board_scale,   -- 스티커 판 위치
-      people /*함께 먹은 인원, 공유 음식은 1/n*/, note)
+      people /*함께 먹은 인원, 공유 음식은 1/n*/, note,
+      updated_by /*마지막으로 고친 사람: 본인 또는 친구*/, updated_at)
 meal_items(id, meal_id, food_id /*nullable*/, label, grams, kcal, carb, protein, fat,
            source /*ai|user*/)
 
@@ -87,11 +87,11 @@ reactions(id, meal_id, from_user, kind /*응원|경고 등*/, created_at)
 |---|---|---|
 | POST | `/api/login`, `/api/logout` | 세션 쿠키 |
 | GET/PUT | `/api/me` | 목표 칼로리 등 |
-| POST | `/api/invites`, `/api/invites/{code}/accept` | 친구 묶기 |
-| GET | `/api/days/{date}?user=me\|friend` | 그날 식사·스티커·합계 |
-| POST | `/api/meals` (multipart) | 사진 업로드 → pending |
-| PATCH | `/api/meals/{id}` | 항목 수정·확정, 스티커 위치 |
-| DELETE | `/api/meals/{id}` | 삭제 |
+| PUT | `/api/users/{id}/goal` | 목표 칼로리 (본인 또는 친구) |
+| GET | `/api/days/{date}?user={id}` | 그날 식사·스티커·합계 (생략하면 본인, 친구 id 가능) |
+| POST | `/api/meals` (multipart) | 사진 업로드 → pending (`user` 필드로 친구 기록에 추가 가능) |
+| PATCH | `/api/meals/{id}` | 항목 수정·확정, 스티커 위치 (본인 또는 친구) |
+| DELETE | `/api/meals/{id}` | 삭제 (본인 또는 친구) |
 | GET | `/api/foods?q=` | 영양 DB 검색 (FTS5) |
 | POST | `/api/meals/{id}/reactions` | 친구 반응 |
 | GET | `/api/events` | SSE 스트림 |
@@ -106,7 +106,13 @@ reactions(id, meal_id, from_user, kind /*응원|경고 등*/, created_at)
 3. **확인 시트**: AI가 찾은 항목, 그램 조절, 음식 검색으로 교체, 함께 먹은 인원.
 4. **친구**: 친구의 오늘 보드, 두 사람 진행률 비교, 반응 보내기.
 5. **기록**: 달력, 주간 합계와 추이.
-6. **설정**: 목표 칼로리, 친구 초대 링크, 알림.
+6. **설정**: 목표 칼로리(나와 친구), 알림.
+
+**시범판 화면 참고 (2026-12-08 조사)**: nosh는 App Store 스크린샷, CalJimi는 APK 안의 화면 이미지와 레이아웃 XML을 봤다. 두 앱의 그림·캐릭터·문구는 쓰지 않고 배치와 느낌만 따른다. 아이콘은 직접 그린 SVG.
+- nosh 홈: 왼쪽 위 로고, 그 아래 월~일 날짜 줄(오늘은 흰 원). 스프링 노트처럼 왼쪽에 링 구멍이 있는 큰 카드, 안에 "칼로리(kcal) >"와 손글씨체 `1195/2000`. 스티커 2열 격자, 스티커 아래 손글씨 이름과 회색 kcal. 아래쪽은 아이콘 3개, 가운데는 + 알약 버튼.
+- nosh 촬영: 점선 둥근 사각 안내 틀, 가운데 셔터, 왼쪽 닫기, 오른쪽 앨범. 찍으면 음식만 오려 흰 외곽선 스티커가 된다. 사진 없이 글·음성 입력 탭도 있다.
+- nosh 상세: 음식마다 옅은 파스텔 배경, 점선 원 안의 스티커, 손글씨 이름(갈색), 회색 kcal, 영양 3×2 격자(탄수·단백·지방·식이섬유·당·나트륨).
+- CalJimi 好友: 초록 계열. "나 720 kcal"·"친구 815 kcal" 카드 두 장을 고리로 연결. 탭 두 개(식사 기록 / 반응 기록, 반응은 그날 것만). 섭취·탄단지, 날짜 달력. 반응 버튼 6종(칭찬·메뉴 자랑·배고파·밥 약속·초과 경고·감독), 기록이 없으면 "콕 찌르기". 서로의 목표 칼로리 설정 창.
 
 **PWA라서 빼는 CalJimi 기능**: 배달앱 잠금, 스크린샷 인식, 춤 알람. 아이폰에서 불가능하거나 네이티브 앱이 필요하다.
 
@@ -148,6 +154,42 @@ reactions(id, meal_id, from_user, kind /*응원|경고 등*/, created_at)
   - 커밋 작성자는 noreply 주소(`aceh0725-code@users.noreply.github.com`)만 쓴다. 공개 저장소이므로 개인 정보(메일, 비밀값, 사진)는 올리지 않는다.
   - 노트북 워커(Windows ARM64)는 노트북에서 직접 빌드한다.
 
+- **PWA 프레임워크 (2026-12-08)**: 순수 JS(프레임워크 없음). Vite는 빌드(압축·해시 파일명)와 개발 서버로만 쓴다.
+  - 같은 오늘 화면(스티커 30개, 칼로리 링, 항목 편집)을 세 가지로 만들어 headless Edge(CDP)로 측정했다 (7회 중앙값).
+
+    | | 번들 gz | 힙 | 항목 1000번 수정 |
+    |---|---|---|---|
+    | 순수 JS | 1.7KB | 638KB | 4.9ms |
+    | Solid 1.9 | 8.0KB | 1113KB | 68ms |
+    | Svelte 5.57 | 16.3KB | 1270KB | 43ms |
+
+  - 차이는 사진 메모리(256px 썸네일 30장 ≈ 6MB)보다 작지만, 화면이 6개 정도로 작아서 프레임워크 없이도 관리할 수 있다.
+  - 규칙: 런타임 의존성 0개. 상태는 모듈 변수, 화면 갱신은 바뀐 노드만 직접 고친다. 스티커 드래그는 `pointermove`에서 `transform`만 바꾸고 손을 뗄 때 저장한다. 서비스 워커는 직접 작성하고, CI에서 번들 크기 예산을 검사한다.
+
+- **친구 기능과 기록 규칙 (2026-12-08)**
+  - **친구 권한은 전부.** 친구는 내 식사를 추가·수정·확정·삭제하고, 내 목표 칼로리도 바꿀 수 있다. 권한 검사는 "본인이거나 묶인 친구"다. 고친 사람은 `updated_by`로 남기고, 친구가 고치면 상대에게 알림을 보낸다(알림은 6단계).
+  - 권한이 없으면 403이 아니라 404를 돌려준다. 남의 식사 id가 있는지 드러내지 않기 위해서다.
+  - **묶기는 서버 명령으로.** `calmate pair <이름1> <이름2>`. 초대 코드와 초대 화면은 만들지 않는다.
+  - **하루 경계는 각자 현지 시각 새벽 1시.** 폰이 현지 시각에서 1시간을 뺀 날짜를 `day`로 보낸다. 서버는 받은 날짜를 그대로 저장하고 시간대 계산은 하지 않는다. 두 사람이 다른 나라에 있어도 각자 자기 날짜를 쓴다.
+  - **오프라인 기록.** 연결이 안 되면 사진과 입력을 폰(IndexedDB)에 줄 세워 두고, 연결되면 자동으로 올린다. 화면에는 "올리는 중" 표시를 단다.
+  - **영양 정보.** 칼로리를 크게, 탄수화물·단백질·지방을 작게 보여 준다. DB에는 전부 저장한다.
+  - **원본 사진은 계속 보관.** 1024px JPEG 약 150KB/장, 하루 10장이면 1년에 약 550MB. 나중에 AI를 다시 돌릴 수 있다.
+
+- **누끼(스티커) 처리 순서 (2026-12-08)**: 폰(클라이언트) → 노트북 → NAS.
+  - 폰에서 할 수 있으면 폰에서 바로 오려 스티커를 같이 올린다. 노트북·NAS를 기다리지 않아 즉시 보인다.
+  - 폰에서 못 하면(모델을 못 받았거나 너무 느린 기기) 노트북 워커가 연결돼 있을 때 노트북이 오린다. 누끼는 음식 인식(약 19초)과 별개의 빠른 작업으로 먼저 처리한다.
+  - 노트북이 없으면 NAS가 직접 오린다(폴백).
+  - 스티커 해상도는 모바일 화면용으로 줄인다(긴 변 약 512px, 투명 WebP). 원본 해상도는 고집하지 않는다. 원본 사진(1024px JPEG)은 따로 보관한다.
+
+- **시범판 구현 메모 (2026-12-08)**
+  - 누끼 모델은 u2netp(4.6MB)로 정했다. silueta(44MB)와 사진 7장으로 비교했더니 품질은 비슷하고 속도는 두 배였다.
+  - 폰(브라우저): onnxruntime-web WASM을 Web Worker에서 한 스레드로 실행한다. 노트북 Edge 기준 사진당 약 2~3초다. 끝나고 30초 동안 쓰지 않으면 워커를 끝내 WASM 메모리(약 20MB)를 돌려준다. 여러 스레드는 빨라지지 않았고 워커 안에서 멈춰서 쓰지 않는다.
+  - 25초 안에 못 오리면 사진만 올리고 NAS가 오린다(tract, 순수 Rust, musl 정적 빌드 유지). 노트북 네이티브 기준 1.1~1.8초, 메모리 최고 약 160MB. 그래서 `mem_limit`를 256m으로 올렸다. 모델은 쓸 때만 읽고 버린다.
+  - 노트북 워커 단계(3단계)에서 "폰 → 노트북 → NAS" 중 노트북 차례를 끼운다. 지금 시범판은 폰 → NAS.
+  - 스티커는 긴 변 512px 이하, 폰은 WebP(아이폰 Safari는 PNG), NAS는 무손실 WebP.
+  - 화면 번들: JS 10KB + CSS 3.9KB (gzip). 누끼 코드와 WASM(3.9MB gzip), 모델은 카메라를 열 때만 받는다. 손글씨 글꼴 472KB(2,350자)는 한 번 받아 캐시한다.
+  - 반응 6종: 잘했어·메뉴 자랑·배고파·같이 먹자·초과 경고·콕 찌르기. 그날 것만 보여 준다.
+
 ## 10. 미정 사항
 
 - **영양 DB**: 출처는 공공데이터포털의 "전국통합식품영양성분정보(음식) 표준데이터"(data.go.kr 15100070)로 정했다.
@@ -155,4 +197,4 @@ reactions(id, meal_id, from_user, kind /*응원|경고 등*/, created_at)
   - 파일 다운로드는 5만 건까지이고, 그 이상은 API를 써야 한다.
   - 남은 확인: 데이터셋별 이용허락범위(포털 정책 페이지에서 확인)와 실제 건수. 2단계에서 받을 때 확인한다.
   - 같은 포털에 "가공식품" 데이터(15100066)도 있다. 편의점·포장 식품용으로 나중에 추가할 수 있다.
-- **누끼 모델**: 후보는 u2netp, ISNet, BiRefNet-lite (ONNX). Windows ARM64에서 속도와 품질을 비교해야 한다.
+- **누끼 품질 개선**: u2netp로 시작했다. 접시째 오려지는 등 품질이 아쉬우면 노트북 쪽에서 더 큰 모델(ISNet 등)을 쓰는 방안을 3단계에서 본다.

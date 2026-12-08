@@ -1,0 +1,6 @@
+node_modules/
+dist/
+# Local test material: personal photos and the large comparison model stay out of the repo.
+public/bench/
+public/models/silueta.onnx
+bench.html

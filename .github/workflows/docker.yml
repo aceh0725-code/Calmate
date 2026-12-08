@@ -1,0 +1,47 @@
+# Push to main → test, build and publish ghcr.io/aceh0725-code/calmate (tags: latest, v<VERSION>). The NAS only pulls.
+name: docker
+on:
+  push:
+    branches: [main]
+    paths: [VERSION, server/**, web-src/**, Dockerfile, .github/workflows/docker.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+env:
+  # ghcr needs a lowercase name; github.repository is "aceh0725-code/Calmate".
+  IMAGE: ghcr.io/aceh0725-code/calmate
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "VERSION=$(cat VERSION)" >> "$GITHUB_ENV"
+      - name: 버전 일치 확인
+        run: grep -q "^version = \"$VERSION\"" server/Cargo.toml
+      - run: cargo test --locked -q
+        working-directory: server
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:v${{ env.VERSION }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ env.VERSION }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: 이미지 확인 (버전, 크기)
+        run: |
+          docker run --rm "$IMAGE:v$VERSION" version | grep -F "$VERSION"
+          docker image inspect "$IMAGE:v$VERSION" --format 'image size: {{.Size}} bytes'

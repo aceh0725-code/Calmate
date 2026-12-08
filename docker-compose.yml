@@ -1,0 +1,17 @@
+# NAS install: put this file in a folder and run 'docker compose up -d'. Data stays in ./data next to it.
+# Access: the app listens only on the NAS itself; `tailscale serve` puts HTTPS in front (see README).
+services:
+  calmate:
+    image: ghcr.io/aceh0725-code/calmate:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${CALMATE_PORT:-8092}:8080"
+    volumes:
+      - ./data:/data
+    environment:
+      CALMATE_SECURE_COOKIE: "1"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Idle ~10MB; a NAS-side sticker cutout (only when the phone could not) peaks ~150MB.
+    mem_limit: 256m

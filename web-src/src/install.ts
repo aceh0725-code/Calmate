@@ -4,7 +4,7 @@
 // - iPhone/iPad: Safari has no install API, so the sheet shows how:
 //   Share → Add to Home Screen.
 // "Later" hides it for 3 days; the menu row works any time.
-import { toast } from './ui.ts';
+import { toast } from './toast.svelte.ts';
 import { t } from './i18n.svelte.ts';
 import { openSheet } from './sheet.svelte.ts';
 import Install from './sheets/Install.svelte';

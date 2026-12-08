@@ -3,6 +3,7 @@
   import { S } from './store.svelte.ts';
   import { sheets, closeSheet } from './sheet.svelte.ts';
   import SheetFrame from './lib/SheetFrame.svelte';
+  import Toast from './lib/Toast.svelte';
   import Login from './screens/Login.svelte';
   import Home from './screens/Home.svelte';
   import Friend from './screens/Friend.svelte';
@@ -46,3 +47,5 @@
     <s.Comp {...s.props} close={(v: unknown) => closeSheet(s.id, v)} />
   </SheetFrame>
 {/each}
+
+<Toast />

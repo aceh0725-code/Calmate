@@ -1,7 +1,8 @@
 <script lang="ts">
   import { api } from '../api.ts';
   import { loadDay } from '../store.svelte.ts';
-  import { icon, toast, mealLabel, MEAL_KINDS } from '../ui.ts';
+  import { icon, mealLabel, MEAL_KINDS } from '../ui.ts';
+  import { toast } from '../toast.svelte.ts';
   import { t } from '../i18n.svelte.ts';
   import { sfx } from '../sound.ts';
   import Chips from '../lib/Chips.svelte';

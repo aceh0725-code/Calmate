@@ -1,7 +1,7 @@
 <script lang="ts">
   import { api } from '../api.ts';
   import { reloadMe, me } from '../store.svelte.ts';
-  import { toast } from '../ui.ts';
+  import { toast } from '../toast.svelte.ts';
   import { t } from '../i18n.svelte.ts';
   import { sfx } from '../sound.ts';
   import { fasting, hm, FASTS } from '../tools.ts';

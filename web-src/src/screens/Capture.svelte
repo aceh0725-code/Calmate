@@ -7,7 +7,8 @@
   import { onDestroy } from 'svelte';
   import * as outbox from '../outbox.ts';
   import { S, refreshLocal, sync, friendOf, go } from '../store.svelte.ts';
-  import { icon, toast, MEAL_KINDS, mealLabel, mealTypeNow, dayOf } from '../ui.ts';
+  import { icon, MEAL_KINDS, mealLabel, mealTypeNow, dayOf } from '../ui.ts';
+  import { toast } from '../toast.svelte.ts';
   import { t } from '../i18n.svelte.ts';
   import { decodePhoto, takenAt } from '../photo.ts';
   import { sfx } from '../sound.ts';

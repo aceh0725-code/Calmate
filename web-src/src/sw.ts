@@ -1,5 +1,10 @@
 // Calmate service worker: the app shell works offline; the API never comes from cache.
 // Hashed build files, the font, the cutout model and WASM are immutable: cache-first.
+// Built on its own to /sw.js (vite.config.ts) and type-checked with tsconfig.sw.json.
+/// <reference lib="webworker" />
+declare const self: ServiceWorkerGlobalScope;
+export {};
+
 const CACHE = 'calmate-v2';
 
 self.addEventListener('install', (e) => {
@@ -11,7 +16,7 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
-const immutable = (p) => p.startsWith('/assets/') || p.startsWith('/fonts/') || p.startsWith('/models/');
+const immutable = (p: string) => p.startsWith('/assets/') || p.startsWith('/fonts/') || p.startsWith('/models/');
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
@@ -32,19 +37,19 @@ self.addEventListener('fetch', (e) => {
       const copy = r.clone();
       caches.open(CACHE).then((c) => c.put('/', copy));
       return r;
-    }).catch(() => caches.match('/')));
+    }).catch(async () => (await caches.match('/')) ?? Response.error()));
   }
 });
 
 // Web Push from the server: { title, body, url, tag }.
 self.addEventListener('push', (e) => {
-  const m = e.data?.json() || {};
+  const m: { title?: string; body?: string; url?: string; tag?: string } = e.data?.json() || {};
   e.waitUntil((async () => {
     await self.registration.showNotification(m.title || 'calmate', {
       body: m.body, tag: m.tag, data: { url: m.url || '#/' }, icon: '/icon-192.png', badge: '/icon-192.png',
     });
-    // An open app refreshes itself (main.js).
-    for (const c of await clients.matchAll({ type: 'window' })) c.postMessage({ type: 'push' });
+    // An open app refreshes itself (main.ts).
+    for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage({ type: 'push' });
   })());
 });
 
@@ -52,11 +57,11 @@ self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const url = new URL('/' + (e.notification.data?.url || '#/'), location.origin).href;
   e.waitUntil((async () => {
-    const [c] = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const [c] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     if (c) {
       await c.focus();
-      return c.navigate ? c.navigate(url) : null;
+      return typeof c.navigate === 'function' ? c.navigate(url) : null; // older Safari lacks it
     }
-    return clients.openWindow(url);
+    return self.clients.openWindow(url);
   })());
 });

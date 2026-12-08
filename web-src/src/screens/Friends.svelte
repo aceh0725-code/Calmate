@@ -7,7 +7,8 @@
   import { api, HttpError } from '../api.ts';
   import { reloadMe, go, me } from '../store.svelte.ts';
   import { openSheet } from '../sheet.svelte.ts';
-  import { icon, toast } from '../ui.ts';
+  import { icon } from '../ui.ts';
+  import { toast } from '../toast.svelte.ts';
   import { t } from '../i18n.svelte.ts';
   import { sfx } from '../sound.ts';
   import UnfriendSheet from '../sheets/Unfriend.svelte';

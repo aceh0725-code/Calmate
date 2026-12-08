@@ -8,7 +8,8 @@
   import { openSheet } from '../sheet.svelte.ts';
   import { sfx } from '../sound.ts';
   import { budget, fasting, hm } from '../tools.ts';
-  import { icon, kcalOf, nameOf, mealLabel, macro, toast, parseDay, addDays, fmtDay } from '../ui.ts';
+  import { icon, kcalOf, nameOf, mealLabel, macro, parseDay, addDays, fmtDay } from '../ui.ts';
+  import { toast } from '../toast.svelte.ts';
   import { t } from '../i18n.svelte.ts';
   import { hold } from '../lib/hold.ts';
   import NavBar from '../lib/NavBar.svelte';

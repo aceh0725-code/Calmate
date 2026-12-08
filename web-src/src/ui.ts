@@ -1,7 +1,7 @@
 import { t } from './i18n.svelte.ts';
 import type { Item, Meal, MealType, NutrientKey } from './types.ts';
 
-// Plain helpers shared by the Svelte screens: dates, meal sums, hand-drawn icons, toast.
+// Plain helpers shared by the Svelte screens: dates, meal sums, hand-drawn icons.
 
 const S = (d: string, extra = '') =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" ${extra}>${d}</svg>`;
@@ -41,21 +41,6 @@ export const REACTIONS: ReactionKind[] = [
 export const reactionOf = (kind: string) => REACTIONS.find((r) => r.kind === kind);
 export const reactionLabel = (kind: string) => t('rx.' + kind);
 export const reactionSvg = (r: ReactionKind) => S(r.d);
-
-let toastTimer: ReturnType<typeof setTimeout> | undefined;
-export function toast(msg: string) {
-  let el = document.getElementById('toast');
-  if (!el) {
-    el = document.createElement('div');
-    el.id = 'toast';
-    document.body.append(el);
-  }
-  const box = el;
-  box.textContent = msg;
-  box.classList.add('on');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => box.classList.remove('on'), 2200);
-}
 
 export const parseDay = (k: string) => new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10));
 export const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);

@@ -7,7 +7,8 @@
   import { api } from '../api.ts';
   import { S, dayData, loadDay, curFriend, friendOf, pickFriend, me } from '../store.svelte.ts';
   import { openSheet } from '../sheet.svelte.ts';
-  import { icon, toast, kcalOf, nameOf, mealLabel, macro, REACTIONS, reactionOf, reactionLabel } from '../ui.ts';
+  import { icon, kcalOf, nameOf, mealLabel, macro, REACTIONS, reactionOf, reactionLabel } from '../ui.ts';
+  import { toast } from '../toast.svelte.ts';
   import { t } from '../i18n.svelte.ts';
   import { sfx } from '../sound.ts';
   import NavBar from '../lib/NavBar.svelte';

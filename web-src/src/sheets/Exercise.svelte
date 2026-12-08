@@ -1,7 +1,8 @@
 <script lang="ts">
   import { api } from '../api.ts';
   import { S, dayData, loadDay, me } from '../store.svelte.ts';
-  import { icon, toast } from '../ui.ts';
+  import { icon } from '../ui.ts';
+  import { toast } from '../toast.svelte.ts';
   import { t } from '../i18n.svelte.ts';
   import { sfx } from '../sound.ts';
   import { EXERCISES } from '../tools.ts';

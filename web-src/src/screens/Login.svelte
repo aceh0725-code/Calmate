@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
   import { start } from '../store.svelte.ts';
-  import { toast } from '../ui.ts';
+  import { toast } from '../toast.svelte.ts';
   import { t } from '../i18n.svelte.ts';
   import { sfx } from '../sound.ts';
   import LangSwitch from '../lib/LangSwitch.svelte';

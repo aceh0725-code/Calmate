@@ -2,7 +2,7 @@
   import { api } from '../api.ts';
   import { me } from '../store.svelte.ts';
   import { openSheet } from '../sheet.svelte.ts';
-  import { toast } from '../ui.ts';
+  import { toast } from '../toast.svelte.ts';
   import { t } from '../i18n.svelte.ts';
   import { pushState, enablePush, disablePush, dropPush } from '../push.ts';
   import { bgmOn, setBgm } from '../bgm.ts';

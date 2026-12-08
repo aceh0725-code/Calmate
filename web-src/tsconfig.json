@@ -12,5 +12,6 @@
     "types": ["vite/client", "svelte"],
     "skipLibCheck": true
   },
-  "include": ["src/**/*.ts", "src/**/*.svelte"]
+  "include": ["src/**/*.ts", "src/**/*.svelte"],
+  "exclude": ["src/sw.ts"]
 }

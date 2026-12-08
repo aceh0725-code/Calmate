@@ -180,6 +180,8 @@ reactions(id, meal_id, from_user, kind /*응원|경고 등*/, created_at)
   - 그대로 쓰는 것: api, outbox, photo(EXIF·HEIC), cutout, 효과음·BGM, push, 날짜·아이콘 도우미(`ui.ts`), `style.css` 전체. 화면 구조와 클래스 이름은 그대로라서 CSS는 바꾸지 않았다.
   - 타입 검사: `svelte-check`. `npm run build`가 먼저 검사하므로 오류가 있으면 빌드가 멈춘다.
   - TypeScript (같은 날): 처음엔 JS + JSDoc으로 검사했지만, 전환한 김에 모든 모듈과 컴포넌트를 TypeScript(`strict`)로 바꿨다. 서버 JSON의 모양은 `src/types.ts` 한 곳에 적는다(`server/src/*.rs`의 `json!`과 맞춰야 한다). `api<T>(...)`로 응답 타입을 받는다. 로그인 뒤 화면은 `me()`로 내 정보를 null 걱정 없이 읽는다. 바꾸면서 저장 대기 중인 끼니 카드가 없는 `id`를 key로 쓰던 버그를 찾아 고쳤다. 번들 크기는 그대로다.
+  - 서비스워커도 `src/sw.ts`로 옮겼다. Vite가 따로 빌드해 늘 `/sw.js`에 두고(사이트 전체가 범위), 브라우저 DOM 대신 웹워커 타입으로 검사한다(`tsconfig.sw.json`). 빌드 설정은 `vite.config.ts`다. 이제 저장소에 직접 쓴 `.js`가 없다.
+  - toast는 `toast.svelte.ts`의 `$state`와 `lib/Toast.svelte`로 바꿨다. 스타일도 컴포넌트 안으로 옮겼다. 나머지 전역 `style.css`는 아직 그대로다.
   - 비용: 앱 JS가 79KB에서 154KB로, gzip으로는 30KB에서 58KB로 늘었다. 누끼 모델(수 MB)에 비하면 작다.
 
 - **친구 기능과 기록 규칙 (2026-12-08)**

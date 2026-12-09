@@ -106,6 +106,8 @@
   // How much of one DB serving was eaten: the photo can't tell, so it's one tap.
   const PORTIONS = [0.5, 1, 1.5, 2];
   let portion = $state(1);
+  // More than one dish in the photo: finished ones wait here while the next is entered.
+  let extras = $state.raw<Item[]>([]); // raw: it goes to IndexedDB, which can't store proxies
 
   async function review({ blob, bitmap, taken = null }: { blob: Blob; bitmap: ImageBitmap; taken?: Date | null }) {
     gen++;
@@ -208,6 +210,18 @@
     ({ type, day } = keep); // review set them from the clock: keep the user's
   }
 
+  /** "One more": the dish in the form joins the list, and the form is free for the next. */
+  function addOne() {
+    if (!name.trim()) return;
+    extras = [...extras, item(name.trim())];
+    name = '';
+    kcal = null;
+    food = null;
+    aiName = null;
+    auto = false;
+    portion = 1;
+  }
+
   function retake() {
     clear();
     shot = null;
@@ -228,6 +242,7 @@
     aiName = null;
     auto = false;
     portion = 1;
+    extras = [];
   }
 
   /** The typed food as one item; a DB pick brings its nutrients, scaled to the kcal typed. */
@@ -245,8 +260,8 @@
     if (!shot) return;
     saving = true;
     sfx('stick');
-    const items = name.trim() ? [item(name.trim())] : [];
-    await outbox.add({ day, meal_type: type, owner: forFriend || undefined, photo: shot.blob, sticker, items, note: note.trim(), guess: auto });
+    const items = [...extras, ...(name.trim() ? [item(name.trim())] : [])];
+    await outbox.add({ day, meal_type: type, owner: forFriend || undefined, photo: shot.blob, sticker, items, note: note.trim(), guess: auto && !extras.length });
     go(forFriend ? '#/friend' : '#/');
     await refreshLocal();
     sync();
@@ -307,7 +322,13 @@
         <div class="guess"><span>{t('cap.ai')}</span>{#each guesses as g (g.zh)}<button type="button" class:on={food?.id === g.food.id} onclick={() => pickGuess(g)}>{g.food.name}</button>{/each}</div>
       {:else if aiMsg}<div class="guess"><span>{aiMsg}</span></div>{/if}
       <Chips options={MEAL_KINDS} bind:value={type} label={mealLabel} />
-      <FoodPick bind:value={name} placeholder={t('cap.name')} maxlength={60} onpick={(f) => { food = f; aiName = null; auto = false; portion = 1; if (f) kcal = f.kcal; }} />
+      {#if extras.length}
+        <div class="extras">
+          {#each extras as x, i (i)}<button type="button" onclick={() => (extras = extras.filter((_, j) => j !== i))}>{x.label} · {x.kcal}kcal <i>{@html icon.close}</i></button>{/each}
+        </div>
+      {/if}
+      <div class="name-row"><FoodPick bind:value={name} placeholder={t('cap.name')} maxlength={60} onpick={(f) => { food = f; aiName = null; auto = false; portion = 1; if (f) kcal = f.kcal; }} />
+        <button type="button" class="one-more" disabled={!name.trim()} onclick={addOne}>{t('cap.oneMore')}</button></div>
       {#if food}
         <div class="chips portion">
           {#each PORTIONS as p (p)}<button type="button" class:on={p === portion} onclick={() => setPortion(p)}>{t(`cap.p${p * 10}`, { g: Math.round(food.amount * p), u: food.unit })}</button>{/each}
@@ -343,6 +364,13 @@
     filter: drop-shadow(0 1px 2px rgba(0,0,0,.18)); animation: drawRing 1s .7s ease-out both, march 6s 1.7s linear infinite; }
   .spark { position: absolute; width: 20px; height: 20px; color: #ffc93d; animation: sparkPop .6s cubic-bezier(.2,1.6,.4,1) both, twinkle 1.6s 1s ease-in-out infinite; }
   .spark :global(svg) { width: 100%; height: 100%; fill: #ffe27a; }
+  .name-row { display: flex; gap: 6px; }
+  .name-row > :global(.fpickw) { flex: 1; }
+  .one-more { flex: none; padding: 0 12px; border-radius: 14px; background: #fff; box-shadow: inset 0 0 0 1.5px var(--line); color: var(--brown); font-size: 13px; font-weight: 600; }
+  .one-more:disabled { opacity: .4; }
+  .extras { display: flex; flex-wrap: wrap; gap: 6px; }
+  .extras :global(button) { display: flex; align-items: center; gap: 4px; padding: 6px 8px 6px 12px; border-radius: 999px; background: var(--green-soft); color: #3c7a1d; font-size: 13px; font-weight: 600; }
+  .extras :global(i) :global(svg) { width: 14px; height: 14px; }
   .crop-btn { position: absolute; right: 12px; bottom: 12px; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.92); box-shadow: var(--shadow); color: var(--ink); }
   .crop-btn :global(svg) { width: 22px; height: 22px; }
   .crop { position: absolute; inset: 0; background: #2b2622; touch-action: none; user-select: none; }

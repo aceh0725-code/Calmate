@@ -50,7 +50,7 @@ $env:CALMATE_LLAMA="C:\path\llama-server.exe"; $env:CALMATE_MODEL="C:\path\Qwen3
 cd server; cargo run --release -- worker   # Windows ARM64: LLVM clang이 PATH에 있어야 한다
 ```
 
-일감이 있을 때만 모델을 띄우고(약 4GB), 5분 동안 일이 없으면 끈다.
+일감이 있을 때만 모델을 띄우고(약 4GB), 5분 동안 일이 없으면 끈다. 인식할 사진이 없을 때는 최근 이틀 동안 이름이 붙은 식사에 한마디(한국어·중국어)를 써 둔다. 상세 화면에 ✦로 뜬다.
 
 0.1.0에서 올리면 기존 계정과 묶인 친구는 그대로 옮겨진다(닉네임은 기존 이름, 초대 코드는 새로 만든다).
 

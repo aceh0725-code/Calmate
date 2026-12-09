@@ -54,6 +54,8 @@ export interface Meal {
   updated_by: number;
   sticker: boolean;
   items: Item[];
+  /** Written by the laptop model when it is on. */
+  tip?: { ko: string; zh: string } | null;
 }
 
 export interface Reaction { from: number; kind: string; at: number }

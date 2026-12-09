@@ -146,6 +146,7 @@ pub fn open(cfg: &Config) -> Result<AppState, Box<dyn std::error::Error>> {
     if version == 0 {
         db.execute_batch(&format!("BEGIN; {SCHEMA} {FRIENDS} {} {BODY} {PLAN} {} PRAGMA user_version=6; COMMIT;", foods::SCHEMA, ai::SCHEMA))?;
     }
+    let version = if version == 0 { 6 } else { version };
     if version == 1 {
         migrate_v1(&mut db)?;
     }
@@ -166,6 +167,9 @@ pub fn open(cfg: &Config) -> Result<AppState, Box<dyn std::error::Error>> {
     }
     if (1..=5).contains(&version) {
         db.execute_batch(&format!("BEGIN; {} PRAGMA user_version=6; COMMIT;", ai::SCHEMA))?;
+    }
+    if version <= 6 {
+        db.execute_batch(&format!("BEGIN; {} PRAGMA user_version=7; COMMIT;", ai::TIPS))?;
     }
     foods::load_if_empty(&mut db)?;
     ai::seed_aliases(&mut db)?;
@@ -309,6 +313,7 @@ pub fn router(state: AppState) -> Router {
         .route("/worker/next", get(ai::next))
         .route("/worker/photo/{id}", get(ai::photo))
         .route("/worker/result", post(ai::result))
+        .route("/worker/tip", get(ai::tip_next).post(ai::tip))
         .route("/ai/dishes", get(ai::dishes))
         .route("/ai/files/{name}", get(ai::file))
         .fallback(|| async { ApiError::NotFound })

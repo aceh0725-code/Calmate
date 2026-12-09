@@ -204,6 +204,8 @@ pub(crate) async fn update(
         tx.execute("DELETE FROM meal_items WHERE meal_id = ?1", [id])?;
         // The user has taken over: the AI won't fill this meal, even if emptied.
         tx.execute("UPDATE meals SET ai_tries = ?1 WHERE id = ?2", (ai::TRIES, id))?;
+        // The tip was about the old lines: the laptop writes a new one.
+        tx.execute("UPDATE meals SET tip = NULL, tip_tries = 0 WHERE id = ?1", [id])?;
         let mut ins = tx.prepare(
             "INSERT INTO meal_items(meal_id, food_id, label, grams, kcal, carb, protein, fat, fiber, sugar, sodium, ai_name)
              VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
@@ -344,7 +346,7 @@ pub(crate) async fn day(
     let db = st.db();
     check_access(&db, uid, owner)?;
     let mut meals_q = db.prepare(
-        "SELECT id, meal_type, status, board_x, board_y, board_rot, board_scale, note, created_at, updated_by, sticker IS NOT NULL
+        "SELECT id, meal_type, status, board_x, board_y, board_rot, board_scale, note, created_at, updated_by, sticker IS NOT NULL, tip
          FROM meals WHERE user_id = ?1 AND day = ?2 ORDER BY created_at, id",
     )?;
     let mut items_q = db.prepare(
@@ -363,6 +365,7 @@ pub(crate) async fn day(
                 "created_at": r.get::<_, i64>(8)?,
                 "updated_by": r.get::<_, i64>(9)?,
                 "sticker": r.get::<_, bool>(10)?,
+                "tip": r.get::<_, Option<String>>(11)?.and_then(|t| serde_json::from_str::<Value>(&t).ok()),
             }),
         ))
     })?;

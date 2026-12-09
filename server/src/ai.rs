@@ -28,6 +28,12 @@ ALTER TABLE meals ADD COLUMN ai_tries INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE meals ADD COLUMN ai_taken INTEGER /* unix time the worker last took it */;
 ";
 
+/// One short tip per meal from the laptop model, in both app languages.
+pub(crate) const TIPS: &str = "
+ALTER TABLE meals ADD COLUMN tip TEXT /* {\"ko\": .., \"zh\": ..} */;
+ALTER TABLE meals ADD COLUMN tip_tries INTEGER NOT NULL DEFAULT 0;
+";
+
 const ALIASES: &str = include_str!("../assets/aliases.tsv");
 
 /// Meals older than this are left alone (an old diary shouldn't change under the user).
@@ -288,6 +294,60 @@ fn apply(st: &AppState, id: i64, items: &[Found]) -> Result<bool, ApiError> {
     };
     crate::events::changed(st, owner);
     Ok(true)
+}
+
+/// A meal for the laptop to write a tip about: named, from the last two days,
+/// newest first, without a tip yet. Each meal is handed out at most twice.
+pub(crate) async fn tip_next(State(st): State<AppState>, _: Worker) -> Result<Response, ApiError> {
+    let db = st.db();
+    let job: Option<(i64, i64)> = db
+        .query_row(
+            "SELECT m.id, u.kcal_goal FROM meals m JOIN users u ON u.id = m.user_id
+             WHERE m.tip IS NULL AND m.tip_tries < 2 AND m.status IN ('review', 'confirmed') AND m.created_at > ?1
+               AND EXISTS(SELECT 1 FROM meal_items WHERE meal_id = m.id) ORDER BY m.id DESC LIMIT 1",
+            [now() - 2 * 86400],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    let Some((id, goal)) = job else { return Ok(StatusCode::NO_CONTENT.into_response()) };
+    db.execute("UPDATE meals SET tip_tries = tip_tries + 1 WHERE id = ?1", [id])?;
+    let mut q = db.prepare("SELECT label, grams, kcal, carb, protein, fat, sugar, sodium FROM meal_items WHERE meal_id = ?1 ORDER BY id")?;
+    let items = q
+        .query_map([id], |r| {
+            Ok(json!({ "label": r.get::<_, String>(0)?, "grams": r.get::<_, f64>(1)?, "kcal": r.get::<_, f64>(2)?,
+                "carb": r.get::<_, Option<f64>>(3)?, "protein": r.get::<_, Option<f64>>(4)?, "fat": r.get::<_, Option<f64>>(5)?,
+                "sugar": r.get::<_, Option<f64>>(6)?, "sodium": r.get::<_, Option<f64>>(7)? }))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Json(json!({ "id": id, "goal": goal, "items": items })).into_response())
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Tip {
+    id: i64,
+    ko: String,
+    zh: String,
+}
+
+/// Stores the tip unless the meal already has one (or was changed and lost it).
+pub(crate) async fn tip(State(st): State<AppState>, _: Worker, Json(t): Json<Tip>) -> Result<Json<serde_json::Value>, ApiError> {
+    let (ko, zh) = (t.ko.trim(), t.zh.trim());
+    let fits = |s: &str| (1..=120).contains(&s.chars().count());
+    if !fits(ko) || !fits(zh) {
+        return Err(ApiError::BadRequest("ko and zh: 1-120 characters each"));
+    }
+    let owner: Option<i64> = {
+        let db = st.db();
+        let owner = db.query_row("SELECT user_id FROM meals WHERE id = ?1 AND tip IS NULL", [t.id], |r| r.get(0)).optional()?;
+        if owner.is_some() {
+            db.execute("UPDATE meals SET tip = ?1 WHERE id = ?2", (json!({ "ko": ko, "zh": zh }).to_string(), t.id))?;
+        }
+        owner
+    };
+    if let Some(o) = owner {
+        crate::events::changed(&st, o);
+    }
+    Ok(Json(json!({ "applied": owner.is_some() })))
 }
 
 /// Private extras copied into `data_dir/ai/` (personal-use data, not in git):

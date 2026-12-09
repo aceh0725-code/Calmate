@@ -15,7 +15,7 @@
   import { SHEETS } from '../lazy.ts';
   import { icon, kcalOf, nameOf, mealLabel, macro } from '../ui.ts';
   import { tips } from '../tools.ts';
-  import { t } from '../i18n.svelte.ts';
+  import { t, lang } from '../i18n.svelte.ts';
   import Sticker from '../lib/Sticker.svelte';
   import type { Meal, NutrientKey } from '../types.ts';
 
@@ -136,8 +136,9 @@
     {#if notes.length}
       <section class="tips">
         <h4 class="pen">{t('tips')}</h4>
-        {#each notes as [k, v] (k)}<p class="pen">{t(k, v)}</p>{/each}
-        <small>{t('tipsNote')}</small>
+        {#if m.tip}<p class="pen ai-tip">{m.tip[lang()]}</p>{/if}
+        {#each notes.slice(0, m.tip ? 1 : 2) as [k, v] (k)}<p class="pen">{t(k, v)}</p>{/each}
+        <small>{t(m.tip ? 'tipsNoteAi' : 'tipsNote')}</small>
       </section>
     {/if}
     <div class="acts">
@@ -159,6 +160,7 @@
   .tips { margin: 24px 18px 0; padding: 16px 18px; border-radius: 22px; background: rgba(255,255,255,.7); box-shadow: inset 0 0 0 1.5px #eee5da; }
   .tips h4 { margin: 0 0 6px; font-size: 24px; font-weight: 400; color: var(--brown); border-bottom: 1px solid #eee5da; padding-bottom: 6px; }
   .tips p { margin: 6px 0; font-size: 19px; line-height: 1.45; color: var(--brown); }
+  .tips .ai-tip::before { content: '✦ '; color: #ffb13d; }
   .tips small { display: block; margin-top: 8px; color: #c3b9af; font-size: 11px; }
   /* detail */
   .detail { min-height: 100dvh; background: linear-gradient(var(--tint, #fdf3e7) 0, var(--bg) 60%); max-width: none; }

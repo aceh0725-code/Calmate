@@ -652,7 +652,7 @@ fn version_3_database_gets_water_weight_and_more_nutrients() {
              DROP TABLE body_logs; ALTER TABLE meal_items DROP COLUMN fiber; ALTER TABLE meal_items DROP COLUMN sugar;
              ALTER TABLE meal_items DROP COLUMN sodium; DROP TABLE foods;
              DROP TABLE food_alias; ALTER TABLE meal_items DROP COLUMN ai_name;
-             ALTER TABLE meals DROP COLUMN ai_tries; ALTER TABLE meals DROP COLUMN ai_taken;
+             ALTER TABLE meals DROP COLUMN ai_tries; ALTER TABLE meals DROP COLUMN ai_taken; ALTER TABLE meals DROP COLUMN tip; ALTER TABLE meals DROP COLUMN tip_tries;
              CREATE TABLE foods(id INTEGER PRIMARY KEY, name TEXT NOT NULL, maker TEXT, unit TEXT NOT NULL, serving REAL,
                kcal REAL NOT NULL, carb REAL, protein REAL, fat REAL);
              INSERT INTO foods VALUES(1, 'old', NULL, 'g', NULL, 1, NULL, 1, NULL);
@@ -664,7 +664,7 @@ fn version_3_database_gets_water_weight_and_more_nutrients() {
     let db = rusqlite::Connection::open(dir.path().join("d").join("calmate.db")).unwrap();
     let v: i64 = db.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
     let n: i64 = db.query_row("SELECT count(*) FROM foods WHERE sodium IS NOT NULL", [], |r| r.get(0)).unwrap();
-    assert_eq!(v, 6);
+    assert_eq!(v, 7);
     assert!(n > 10_000, "foods reloaded with sodium: {n}");
     db.execute("INSERT INTO body_logs(user_id, day, water_ml) VALUES(1, '2026-12-07', 250)", []).unwrap();
     db.prepare("SELECT fiber, sugar, sodium FROM meal_items").unwrap();
@@ -962,4 +962,38 @@ async fn my_foods_and_what_to_eat() {
     }
     let (_, b, _) = send(&t.app, req("GET", "/api/foods/suggest?kcal=80", Some(&me), None)).await;
     assert_eq!(json_of(&b), json!([]), "nothing fits");
+}
+
+#[tokio::test]
+async fn laptop_writes_one_tip_per_named_meal() {
+    let t = setup().await;
+    let me = login(&t.app, "mine", "pw-me-123").await;
+    assert_eq!(send(&t.app, req("GET", "/api/worker/tip", Some(&me), None)).await.0, StatusCode::UNAUTHORIZED);
+    let (_, b, _) = send(&t.app, upload(&me, "2026-12-09")).await;
+    let id = json_of(&b)["id"].as_i64().unwrap();
+    // An unnamed meal is the photo worker's job, not a tip.
+    assert_eq!(send(&t.app, as_worker(&t, "GET", "/api/worker/tip", None)).await.0, StatusCode::NO_CONTENT);
+    let items = json!({"status": "confirmed", "items": [{"label": "김치찌개", "grams": 400.0, "kcal": 244.0, "sodium": 1964.0}]});
+    send(&t.app, req("PATCH", &format!("/api/meals/{id}"), Some(&me), Some(items.clone()))).await;
+
+    let (s, b, _) = send(&t.app, as_worker(&t, "GET", "/api/worker/tip", None)).await;
+    assert_eq!(s, StatusCode::OK);
+    let job = json_of(&b);
+    assert_eq!(job["id"], id);
+    assert_eq!(job["items"][0]["label"], "김치찌개");
+    assert_eq!(job["items"][0]["sodium"], 1964.0);
+    let bad = as_worker(&t, "POST", "/api/worker/tip", Some(json!({"id": id, "ko": "", "zh": "汤少喝"})));
+    assert_eq!(send(&t.app, bad).await.0, StatusCode::BAD_REQUEST);
+    let ok = as_worker(&t, "POST", "/api/worker/tip", Some(json!({"id": id, "ko": "국물은 조금 남겨요", "zh": "汤少喝一点"})));
+    assert_eq!(json_of(&send(&t.app, ok).await.1)["applied"], true);
+    let (_, b, _) = send(&t.app, req("GET", "/api/days/2026-12-09", Some(&me), None)).await;
+    assert_eq!(json_of(&b)["meals"][0]["tip"], json!({"ko": "국물은 조금 남겨요", "zh": "汤少喝一点"}));
+    // Done: nothing more to write.
+    assert_eq!(send(&t.app, as_worker(&t, "GET", "/api/worker/tip", None)).await.0, StatusCode::NO_CONTENT);
+
+    // Changing what was eaten drops the tip, and the meal is offered again.
+    send(&t.app, req("PATCH", &format!("/api/meals/{id}"), Some(&me), Some(items))).await;
+    let (_, b, _) = send(&t.app, req("GET", "/api/days/2026-12-09", Some(&me), None)).await;
+    assert!(json_of(&b)["meals"][0]["tip"].is_null());
+    assert_eq!(send(&t.app, as_worker(&t, "GET", "/api/worker/tip", None)).await.0, StatusCode::OK);
 }

@@ -22,6 +22,9 @@ export const icon = {
   userPlus: S('<circle cx="10" cy="8.5" r="3.6"/><path d="M3.5 20c1.1-3.5 3.6-5.3 6.5-5.3 1.6 0 3 .5 4.2 1.5M18.5 13v6M15.5 16h6"/>'),
   copy: S('<rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6.5a2 2 0 00-2-2h-7a2 2 0 00-2 2v7a2 2 0 002 2h2"/>'),
   share: S('<path d="M12 15V4M8 7.5L12 4l4 3.5"/><path d="M6 11.5v6.5a2 2 0 002 2h8a2 2 0 002-2v-6.5"/>'),
+  list: S('<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/>'),
+  grid: S('<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>'),
+  chart: S('<path d="M4 20h16"/><path d="M7 16v-4M12 16V7M17 16v-7" stroke-width="2.4"/>'),
   calendar: S('<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>'),
   cup: S('<path d="M6 4h12l-1.6 15a2 2 0 01-2 1.8H9.6a2 2 0 01-2-1.8z"/>'),
   trash: S('<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5a1.5 1.5 0 001.5 1.5h6a1.5 1.5 0 001.5-1.5L17.5 7M10 11v6M14 11v6"/>'),
@@ -50,6 +53,8 @@ export const dayOf = (t = new Date()) => fmtDay(new Date(t.getTime() - 3600e3));
 
 export const MEAL_KINDS: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
 export const mealLabel = (k: string) => t('meal.' + k);
+/** The meal a + on home's list asked for; Capture takes it once instead of guessing from the time. */
+export const wanted: { type: MealType | null } = { type: null };
 export function mealTypeNow(t = new Date()): MealType {
   const hr = t.getHours() + t.getMinutes() / 60;
   if (hr >= 4 && hr < 10.5) return 'breakfast';

@@ -7,7 +7,7 @@
   import { onDestroy } from 'svelte';
   import * as outbox from '../outbox.ts';
   import { S, refreshLocal, sync, friendOf, go } from '../store.svelte.ts';
-  import { icon, MEAL_KINDS, mealLabel, mealTypeNow, dayOf } from '../ui.ts';
+  import { icon, MEAL_KINDS, mealLabel, mealTypeNow, dayOf, wanted } from '../ui.ts';
   import { toast } from '../toast.svelte.ts';
   import { t } from '../i18n.svelte.ts';
   import { decodePhoto, takenAt } from '../photo.ts';
@@ -112,7 +112,8 @@
     stopCamera();
     shot = { blob, photoUrl: URL.createObjectURL(blob) };
     // An album photo goes to the day and meal it was taken at (EXIF), a new shot to now.
-    type = mealTypeNow(taken || new Date());
+    type = wanted.type ?? mealTypeNow(taken || new Date());
+    wanted.type = null;
     day = taken ? dayOf(taken) : (S.day > S.today ? S.today : S.day);
     // The status pill cycles while the phone works, like a little progress story.
     const steps = ['cap.cutting', 'cap.shaping', 'cap.almost'];

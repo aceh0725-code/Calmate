@@ -8,11 +8,11 @@ export const SCREENS = {
   report: () => import('./screens/Report.svelte'),
   meal: () => import('./screens/Detail.svelte'),
   capture: () => import('./screens/Capture.svelte'),
+  me: () => import('./screens/Me.svelte'),
 };
 
 export const SHEETS = {
   goal: () => import('./sheets/Goal.svelte'),
-  menu: () => import('./sheets/Menu.svelte'),
   weight: () => import('./sheets/Weight.svelte'),
   exercise: () => import('./sheets/Exercise.svelte'),
   canEat: () => import('./sheets/CanEat.svelte'),

@@ -9,7 +9,7 @@
   import { SHEETS } from '../lazy.ts';
   import { sfx } from '../sound.ts';
   import { budget, fasting, hm } from '../tools.ts';
-  import { icon, kcalOf, nameOf, mealLabel, macro, parseDay, addDays, fmtDay } from '../ui.ts';
+  import { icon, kcalOf, nameOf, mealLabel, macro, parseDay, addDays, fmtDay, MEAL_KINDS, wanted } from '../ui.ts';
   import { toast } from '../toast.svelte.ts';
   import { t } from '../i18n.svelte.ts';
   import { hold } from '../lib/hold.ts';
@@ -46,6 +46,11 @@
   const plan = $derived(d && budget(d));
 
   const MACROS: NutrientKey[] = ['carb', 'protein', 'fat'];
+  // Sticker board (nosh) or a list by meal (CalJimi); remembered on this phone.
+  let asList = $state(localStorage.getItem('homeView') === 'list');
+  $effect(() => localStorage.setItem('homeView', asList ? 'list' : 'board'));
+  // Daily targets from the kcal goal: 55% carbs, 20% protein, 25% fat (4, 4, 9 kcal per g).
+  const TARGET: Partial<Record<NutrientKey, number>> = { carb: 0.55 / 4, protein: 0.2 / 4, fat: 0.25 / 9 };
 
   const CUP = 250; // ml per cup
   /** Daily water goal: about 33 ml per kg of the latest weight (CalJimi does the same), else 2 L. */
@@ -129,21 +134,36 @@
 <main class="home">
   <header class="top">
     <div class="logo">calmate</div>
-    <div class="top-right">
-      <a class="ibtn" href="#/history" aria-label={t('hist.title')}>{@html icon.calendar}</a>
-      <button class="ibtn" aria-label={t('menu')} onclick={() => openLazy(SHEETS.menu)}>{@html icon.user}</button>
-    </div>
   </header>
   <WeekStrip day={S.day} today={S.today} onpick={(k) => (S.day = k)} {ratio} />
   <section class="book">
-    <button class="book-label" onclick={() => openLazy(SHEETS.goal)}>{t('kcalLabel')}<i>{@html icon.chevron}</i></button>
+    <div class="book-head">
+      <button class="book-label" onclick={() => openLazy(SHEETS.goal)}>{t('kcalLabel')}<i>{@html icon.chevron}</i></button>
+      <button class="view" aria-label={t(asList ? 'view.board' : 'view.list')} onclick={() => (asList = !asList)}>{@html asList ? icon.grid : icon.list}</button>
+    </div>
     <div class="book-total pen" class:over={total > goal}><b><Roll key="home" value={total} /></b><span>/{goal}</span></div>
     <div class="book-macros">
       {#each MACROS as k (k)}
-        <span>{t(k)} <b>{meals.reduce((a, m) => a + macro(m, k), 0)}</b>g</span>
+        {@const got = meals.reduce((a, m) => a + macro(m, k), 0)}
+        {@const want = Math.round(goal * TARGET[k]!)}
+        <div class="mac"><span>{t(k)} <b>{got}</b>/{want}g</span><i><s class:over={got > want} style="width:{Math.min(100, (got / want) * 100)}%"></s></i></div>
       {/each}
     </div>
-    {#if meals.length || local.length}
+    {#if asList}
+      {#each MEAL_KINDS as k (k)}
+        {@const ms = meals.filter((m) => m.meal_type === k)}
+        <div class="mrow-head">
+          <b>{mealLabel(k)}</b><span>{ms.reduce((a, m) => a + kcalOf(m), 0)} kcal</span>
+          <a class="mrow-add" href="#/capture" aria-label={t('nav.add')} onclick={() => (wanted.type = k)}>{@html icon.plus}</a>
+        </div>
+        {#each local.filter((m) => m.meal_type === k) as m (m.key)}
+          <div class="mrow local"><div class="mpic">{#if m.stickerUrl}<img class="st" src={m.stickerUrl} alt="" />{:else}<div class="ph"><img src={m.photoUrl} alt="" /></div>{/if}</div><span class="pen">{nameOf(m) || mealLabel(m.meal_type)}</span><small>{t('uploading')}</small></div>
+        {/each}
+        {#each ms as m (m.id)}
+          <a class="mrow" href="#/meal/{m.id}"><div class="mpic"><Sticker meal={m} /></div><span class="pen" class:dim={!nameOf(m)}>{nameOf(m) || t('notEntered')}</span><small>{m.items.length ? `${kcalOf(m)} kcal` : ''}{#if m.status === 'review'}<em class="ai">AI</em>{/if}</small></a>
+        {/each}
+      {/each}
+    {:else if meals.length || local.length}
       <div class="grid">
         {#each local as m (m.key)}
           <!-- Just saved: the sticker flies down onto the board. -->
@@ -235,8 +255,27 @@
   .book-total :global(b) { color: var(--ink); font-weight: 400; }
   .book-total > :global(span) { color: #c9c0b8; }
   .book-total.over :global(b) { color: var(--red); }
-  .book-macros { display: flex; gap: 14px; font-size: 12px; color: var(--gray); margin-bottom: 12px; }
+  .book-macros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; font-size: 12px; color: var(--gray); margin-bottom: 12px; }
+  .mac :global(i) { display: block; height: 5px; margin-top: 4px; border-radius: 3px; background: #efe9e2; overflow: hidden; }
+  .mac :global(s) { display: block; height: 100%; border-radius: 3px; background: #9ed873; transition: width .6s ease; }
+  .mac :global(s.over) { background: var(--red); }
   .book-macros :global(b) { color: var(--brown); font-weight: 600; }
+  .book-head { display: flex; justify-content: space-between; align-items: center; }
+  .view { width: 32px; height: 32px; display: grid; place-items: center; color: var(--gray); }
+  .view :global(svg) { width: 20px; height: 20px; }
+  .mrow-head { display: flex; align-items: center; gap: 8px; margin: 14px 0 4px; font-size: 14px; color: var(--brown); }
+  .mrow-head :global(span) { margin-left: auto; color: var(--gray); font-size: 12px; }
+  .mrow-add { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: #f4efe8; color: var(--brown); }
+  .mrow-add :global(svg) { width: 16px; height: 16px; }
+  .mrow { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px dashed #ece4da; }
+  .mrow.local { opacity: .7; }
+  .mrow > :global(span) { flex: 1; font-size: 20px; color: var(--brown); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mrow > :global(small) { font-size: 12px; color: var(--gray); white-space: nowrap; }
+  .mpic { width: 52px; height: 52px; display: grid; place-items: center; flex: none; }
+  .mpic :global(img.st) { max-width: 100%; max-height: 100%; }
+  .mpic :global(.ph) { width: 46px; height: 46px; }
+  .mpic :global(.ph img) { width: 100%; height: 100%; object-fit: cover; }
+  .mrow .ai { margin-left: 4px; padding: 0 5px; border-radius: 6px; font-style: normal; font-size: 10px; background: var(--green-soft); color: #3c7a1d; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 8px; }
   .card { display: flex; flex-direction: column; align-items: center; text-align: center; animation: pop .35s cubic-bezier(.2,1.4,.5,1); }
   .pic { position: relative; height: 128px; width: 100%; display: grid; place-items: center; }

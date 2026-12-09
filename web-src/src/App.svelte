@@ -1,4 +1,4 @@
-<!-- Hash router (#/, #/friend, #/friends, #/history, #/report, #/meal/ID, #/capture[/ID]) and the sheets above it. -->
+<!-- Hash router (#/, #/friend, #/friends, #/history, #/report, #/me, #/meal/ID, #/capture[/ID]) and the sheets above it. -->
 <script lang="ts">
   import { S } from './store.svelte.ts';
   import { sheets, closeSheet } from './sheet.svelte.ts';

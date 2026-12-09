@@ -13,5 +13,6 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    # Idle ~10MB; a NAS-side sticker cutout (only when the phone could not) peaks ~150MB.
-    mem_limit: 256m
+    # Idle ~10MB. Only when the phone could not: a sticker cutout peaks ~150MB, dish
+    # recognition (data/ai/clip.onnx, laptop off) ~210MB. One at a time.
+    mem_limit: 384m

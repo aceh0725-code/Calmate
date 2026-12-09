@@ -24,6 +24,7 @@ export const icon = {
   share: S('<path d="M12 15V4M8 7.5L12 4l4 3.5"/><path d="M6 11.5v6.5a2 2 0 002 2h8a2 2 0 002-2v-6.5"/>'),
   list: S('<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/>'),
   grid: S('<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>'),
+  crop: S('<path d="M7 3v14h14"/><path d="M3 7h14v14"/>', 'stroke-width="2.2"'),
   chart: S('<path d="M4 20h16"/><path d="M7 16v-4M12 16V7M17 16v-7" stroke-width="2.4"/>'),
   calendar: S('<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>'),
   cup: S('<path d="M6 4h12l-1.6 15a2 2 0 01-2 1.8H9.6a2 2 0 01-2-1.8z"/>'),

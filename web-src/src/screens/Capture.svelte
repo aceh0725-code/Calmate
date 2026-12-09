@@ -173,12 +173,51 @@
     if (food) kcal = Math.round(food.kcal * p);
   }
 
+  // Crop (nosh): drag a box over the photo; the box becomes the photo and the
+  // cutout and dish guess run again on it. Only once the first cutout is done.
+  let cropping = $state(false);
+  let box = $state<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  let cropImg = $state<HTMLImageElement>();
+  let cropArea = $state<HTMLDivElement>();
+  function cropDown(e: PointerEvent) {
+    const r = cropArea!.getBoundingClientRect();
+    cropArea!.setPointerCapture(e.pointerId);
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    box = { x0: x, y0: y, x1: x, y1: y };
+  }
+  function cropMove(e: PointerEvent) {
+    if (!box || !cropArea!.hasPointerCapture(e.pointerId)) return;
+    const r = cropArea!.getBoundingClientRect();
+    box = { ...box, x1: Math.max(0, Math.min(r.width, e.clientX - r.left)), y1: Math.max(0, Math.min(r.height, e.clientY - r.top)) };
+  }
+  async function applyCrop() {
+    if (!shot || !box || !cropImg || !cropArea) return;
+    // The photo is shown contained: map the box from the area to image pixels.
+    const a = cropArea.getBoundingClientRect(), nw = cropImg.naturalWidth, nh = cropImg.naturalHeight;
+    const s = Math.min(a.width / nw, a.height / nh), ox = (a.width - nw * s) / 2, oy = (a.height - nh * s) / 2;
+    const px = (v: number, o: number, max: number) => Math.max(0, Math.min(max, (v - o) / s));
+    const sx = px(Math.min(box.x0, box.x1), ox, nw), sy = px(Math.min(box.y0, box.y1), oy, nh);
+    const sw = px(Math.max(box.x0, box.x1), ox, nw) - sx, sh = px(Math.max(box.y0, box.y1), oy, nh) - sy;
+    if (sw < 48 || sh < 48) return toast(t('cap.cropSmall'));
+    const bm = await createImageBitmap(shot.blob, Math.round(sx), Math.round(sy), Math.round(sw), Math.round(sh));
+    const keep = { type, day };
+    cropping = false;
+    box = null;
+    clear();
+    review(await shrink(bm, bm.width, bm.height).finally(() => bm.close()));
+    ({ type, day } = keep); // review set them from the clock: keep the user's
+  }
+
   function retake() {
+    clear();
+    shot = null;
+  }
+
+  /** Everything of the current photo but the photo itself. */
+  function clear() {
     clearInterval(ticker);
     if (shot) URL.revokeObjectURL(shot.photoUrl);
     if (stickerUrl) URL.revokeObjectURL(stickerUrl);
-    shot = null;
-    stickerUrl = null;
     sticker = null;
     ready = failed = false;
     step = 'cap.cutting';
@@ -239,6 +278,20 @@
       <div class="frame" class:cutting={!failed}></div>
       <div class="cut-msg"><i>{@html icon.sparkle}</i><span>{failed ? t('cap.server') : t(step)}</span></div>
     {/if}
+    {#if shot && ready && !cropping}
+      <button class="crop-btn" aria-label={t('cap.crop')} onclick={() => (cropping = true)}>{@html icon.crop}</button>
+    {/if}
+    {#if shot && cropping}
+      <div class="crop" bind:this={cropArea} onpointerdown={cropDown} onpointermove={cropMove} role="presentation">
+        <img src={shot.photoUrl} alt="" bind:this={cropImg} draggable="false" />
+        {#if box}<div class="crop-box" style="left:{Math.min(box.x0, box.x1)}px;top:{Math.min(box.y0, box.y1)}px;width:{Math.abs(box.x1 - box.x0)}px;height:{Math.abs(box.y1 - box.y0)}px"></div>
+        {:else}<p class="crop-hint">{t('cap.cropHint')}</p>{/if}
+      </div>
+      <div class="crop-acts">
+        <button class="ghost" onclick={() => { cropping = false; box = null; }}>{t('cap.cropCancel')}</button>
+        <button class="pill" disabled={!box} onclick={applyCrop}>{t('cap.cropOk')}</button>
+      </div>
+    {/if}
   </div>
   {#if !shot}
     <div class="cap-bar">
@@ -290,6 +343,13 @@
     filter: drop-shadow(0 1px 2px rgba(0,0,0,.18)); animation: drawRing 1s .7s ease-out both, march 6s 1.7s linear infinite; }
   .spark { position: absolute; width: 20px; height: 20px; color: #ffc93d; animation: sparkPop .6s cubic-bezier(.2,1.6,.4,1) both, twinkle 1.6s 1s ease-in-out infinite; }
   .spark :global(svg) { width: 100%; height: 100%; fill: #ffe27a; }
+  .crop-btn { position: absolute; right: 12px; bottom: 12px; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.92); box-shadow: var(--shadow); color: var(--ink); }
+  .crop-btn :global(svg) { width: 22px; height: 22px; }
+  .crop { position: absolute; inset: 0; background: #2b2622; touch-action: none; user-select: none; }
+  .crop :global(img) { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+  .crop-box { position: absolute; border: 2.5px dashed #fff; border-radius: 10px; box-shadow: 0 0 0 999px rgba(0,0,0,.45); }
+  .crop-hint { position: absolute; left: 0; right: 0; top: 14px; margin: 0; text-align: center; color: #fff; font-size: 13px; text-shadow: 0 1px 3px rgba(0,0,0,.5); }
+  .crop-acts { position: absolute; left: 0; right: 0; bottom: 12px; display: flex; justify-content: center; gap: 10px; }
   .guess { display: flex; gap: 6px; overflow-x: auto; align-items: center; scrollbar-width: none; }
   .guess span { flex: none; font-size: 12px; font-weight: 700; color: #ffb13d; }
   .guess button { flex: none; padding: 7px 12px; border-radius: 999px; background: #fff8e6; box-shadow: inset 0 0 0 1.5px #ffd84d; color: var(--brown); font-size: 13px; font-weight: 600; }

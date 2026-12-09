@@ -39,7 +39,7 @@
     {#each Array(42 - lead - cells.length) as _}<i></i>{/each}
   </div>
 {/key}
-{#if S.day !== S.today}<button class="pill jump" onclick={() => close(S.today)}>{t('cal.today')}</button>{/if}
+<button class="pill jump" class:gone={S.day === S.today} disabled={S.day === S.today} tabindex={S.day === S.today ? -1 : 0} onclick={() => close(S.today)}>{t('cal.today')}</button>
 
 <style>
   .cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
@@ -55,4 +55,5 @@
   .cd.sel { background: #fff; box-shadow: var(--shadow); }
   .cd:disabled { opacity: .35; }
   .jump { display: block; margin: 14px auto 0; }
+  .jump.gone { visibility: hidden; } /* keeps its space so the sheet height never changes */
 </style>

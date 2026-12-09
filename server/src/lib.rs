@@ -1,6 +1,7 @@
 mod ai;
 mod auth;
 mod body;
+mod clip;
 mod cutout;
 mod events;
 mod foods;
@@ -52,6 +53,10 @@ struct Inner {
     jobs: tokio::sync::Notify,
     /// Secret the laptop worker sends (`data_dir/worker.token`).
     worker_token: String,
+    /// Unix time of the laptop worker's last request.
+    worker_seen: std::sync::atomic::AtomicI64,
+    /// Private recognition files (`data_dir/ai/`, see `clip.rs`).
+    ai_dir: PathBuf,
 }
 
 impl AppState {
@@ -164,6 +169,8 @@ pub fn open(cfg: &Config) -> Result<AppState, Box<dyn std::error::Error>> {
     }
     foods::load_if_empty(&mut db)?;
     ai::seed_aliases(&mut db)?;
+    let ai_dir = cfg.data_dir.join("ai");
+    ai::load_extra(&mut db, &ai_dir)?;
     Ok(AppState(Arc::new(Inner {
         db: Mutex::new(db),
         photos,
@@ -178,6 +185,8 @@ pub fn open(cfg: &Config) -> Result<AppState, Box<dyn std::error::Error>> {
         events: tokio::sync::broadcast::channel(16).0,
         jobs: tokio::sync::Notify::new(),
         worker_token: ai::load_or_create_token(&cfg.data_dir.join("worker.token"))?,
+        worker_seen: Default::default(),
+        ai_dir,
     })))
 }
 
@@ -298,6 +307,8 @@ pub fn router(state: AppState) -> Router {
         .route("/worker/next", get(ai::next))
         .route("/worker/photo/{id}", get(ai::photo))
         .route("/worker/result", post(ai::result))
+        .route("/ai/dishes", get(ai::dishes))
+        .route("/ai/files/{name}", get(ai::file))
         .fallback(|| async { ApiError::NotFound })
         .with_state(state);
     Router::new()

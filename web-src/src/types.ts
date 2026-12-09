@@ -106,6 +106,8 @@ export interface NewMeal {
   sticker?: Blob | null;
   items?: Item[];
   note?: string;
+  /** `items` is the phone's own dish guess: saved for review, not as confirmed. */
+  guess?: boolean;
 }
 /** A meal waiting in the outbox: `key` is its IndexedDB key, `at` when it was queued (ms). */
 export interface Queued extends NewMeal { key: number; at: number }

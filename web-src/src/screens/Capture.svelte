@@ -14,6 +14,7 @@
   import { sfx } from '../sound.ts';
   import Chips from '../lib/Chips.svelte';
   import FoodPick from '../lib/FoodPick.svelte';
+  import { crops, guess, SURE, type Guess } from '../dish.ts';
   import type { Food, Item, MealType } from '../types.ts';
 
   let { forFriend }: { forFriend: number } = $props(); // friend's user id, 0 for my own diary
@@ -95,7 +96,11 @@
   let type = $state<MealType>('snack');
   let day = $state('');
   let name = $state(''), kcal = $state<number | null>(null), note = $state('');
-  let food: Food | null = null; // picked from the nutrition DB
+  let food = $state.raw<Food | null>(null); // picked from the nutrition DB
+  // On-device dish guesses (top 5); `aiName` is the label of the one picked, for learning.
+  let guesses = $state<Guess[]>([]);
+  let aiName: string | null = null;
+  let aiMsg = $state('');
 
   async function review({ blob, bitmap, taken = null }: { blob: Blob; bitmap: ImageBitmap; taken?: Date | null }) {
     gen++;
@@ -109,6 +114,7 @@
     let i = 0;
     ticker = setInterval(() => { if (i < steps.length - 1) step = steps[++i]; }, 1600);
     const mine = shot;
+    const x = crops(bitmap); // taken now: the bitmap is closed after the cutout
     try {
       const { makeSticker } = await import('../cutout.ts'); // ~15MB WASM, loaded only here
       const work = makeSticker(bitmap).finally(() => bitmap.close());
@@ -127,6 +133,26 @@
     bitmap.close(); // also when the cutout module failed to load (closing twice is fine)
     clearInterval(ticker);
     ready = true;
+    // After the cutout, not alongside it: two models at once is a lot for a phone.
+    if (shot === mine) recognise(x, mine);
+  }
+
+  async function recognise(x: Float32Array, mine: typeof shot) {
+    aiMsg = t('cap.aiThinking');
+    try {
+      const g = await guess(x, (pct) => { if (shot === mine) aiMsg = t('cap.aiLoading', { p: pct }); });
+      if (shot === mine) guesses = g;
+    } catch (e) {
+      console.warn('on-device dish recognition failed, the NAS or laptop will do it', e);
+    }
+    if (shot === mine) aiMsg = '';
+  }
+
+  function pickGuess(g: Guess) {
+    name = g.food.name;
+    food = g.food;
+    kcal = g.food.kcal;
+    aiName = g.zh;
   }
 
   function retake() {
@@ -138,9 +164,11 @@
     sticker = null;
     ready = failed = false;
     step = 'cap.cutting';
-    name = note = '';
+    name = note = aiMsg = '';
     kcal = null;
     food = null;
+    guesses = [];
+    aiName = null;
   }
 
   /** The typed food as one item; a DB pick brings its nutrients, scaled to the kcal typed. */
@@ -151,15 +179,18 @@
     const k = food.kcal ? kc / food.kcal : 1;
     const of = (v: number | null) => (v == null ? null : Math.round(v * k * 10) / 10);
     return { label, kcal: kc, food_id: food.id, grams: of(food.amount) ?? 0, carb: of(food.carb), protein: of(food.protein), fat: of(food.fat),
-      fiber: of(food.fiber), sugar: of(food.sugar), sodium: of(food.sodium) };
+      fiber: of(food.fiber), sugar: of(food.sugar), sodium: of(food.sodium), ai_name: aiName };
   }
 
   async function save() {
     if (!shot) return;
     saving = true;
     sfx('stick');
+    // Nothing typed: a sure enough guess goes in, marked for review like the laptop's.
+    const guessed = !name.trim() && guesses[0]?.p >= SURE;
+    if (guessed) pickGuess(guesses[0]);
     const items = name.trim() ? [item(name.trim())] : [];
-    await outbox.add({ day, meal_type: type, owner: forFriend || undefined, photo: shot.blob, sticker, items, note: note.trim() });
+    await outbox.add({ day, meal_type: type, owner: forFriend || undefined, photo: shot.blob, sticker, items, note: note.trim(), guess: guessed });
     go(forFriend ? '#/friend' : '#/');
     await refreshLocal();
     sync();
@@ -202,8 +233,11 @@
   {:else}
     <div class="cap-form">
       {#if day !== S.day}<div class="cap-day">{t('cap.takenOn', { m: +day.slice(5, 7), d: +day.slice(8) })}</div>{/if}
+      {#if guesses.length}
+        <div class="guess"><span>{t('cap.ai')}</span>{#each guesses as g (g.zh)}<button type="button" class:on={food?.id === g.food.id} onclick={() => pickGuess(g)}>{g.food.name}</button>{/each}</div>
+      {:else if aiMsg}<div class="guess"><span>{aiMsg}</span></div>{/if}
       <Chips options={MEAL_KINDS} bind:value={type} label={mealLabel} />
-      <FoodPick bind:value={name} placeholder={t('cap.name')} maxlength={60} onpick={(f) => { food = f; if (f) kcal = f.kcal; }} />
+      <FoodPick bind:value={name} placeholder={t('cap.name')} maxlength={60} onpick={(f) => { food = f; aiName = null; if (f) kcal = f.kcal; }} />
       <input placeholder="kcal" type="number" inputmode="numeric" min="0" bind:value={kcal} />
       <textarea placeholder={t('cap.note')} rows="2" maxlength="120" bind:value={note}></textarea>
       <div class="cap-actions">
@@ -234,6 +268,10 @@
     filter: drop-shadow(0 1px 2px rgba(0,0,0,.18)); animation: drawRing 1s .7s ease-out both, march 6s 1.7s linear infinite; }
   .spark { position: absolute; width: 20px; height: 20px; color: #ffc93d; animation: sparkPop .6s cubic-bezier(.2,1.6,.4,1) both, twinkle 1.6s 1s ease-in-out infinite; }
   .spark :global(svg) { width: 100%; height: 100%; fill: #ffe27a; }
+  .guess { display: flex; gap: 6px; overflow-x: auto; align-items: center; scrollbar-width: none; }
+  .guess span { flex: none; font-size: 12px; font-weight: 700; color: #ffb13d; }
+  .guess button { flex: none; padding: 7px 12px; border-radius: 999px; background: #fff8e6; box-shadow: inset 0 0 0 1.5px #ffd84d; color: var(--brown); font-size: 13px; font-weight: 600; }
+  .guess button.on { background: var(--ink); color: #fff; box-shadow: none; }
   .cap-form > :global(*) { animation: fadeUp .4s ease both; }
   .cap-form > :global(:nth-child(2)) { animation-delay: .06s; }
    .cap-form > :global(:nth-child(3)) { animation-delay: .12s; }

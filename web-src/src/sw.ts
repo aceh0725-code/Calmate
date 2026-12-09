@@ -5,7 +5,7 @@
 declare const self: ServiceWorkerGlobalScope;
 export {};
 
-const CACHE = 'calmate-v2';
+const CACHE = 'calmate-v2'; // 'calmate-ai' (dish.ts: the 90 MB dish model) is kept across versions
 // This build's hashed files (filled in by vite.config.ts). Older ones are dropped on activate,
 // so the cache doesn't grow with every deploy (the ONNX runtimes alone are 15–29 MB each).
 const ASSETS = new Set('__CALMATE_ASSETS__'.split(','));
@@ -17,7 +17,7 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
-    await Promise.all((await caches.keys()).filter((k) => k !== CACHE).map((k) => caches.delete(k)));
+    await Promise.all((await caches.keys()).filter((k) => k !== CACHE && k !== 'calmate-ai').map((k) => caches.delete(k)));
     if ([...ASSETS].some((p) => p.startsWith('/assets/'))) { // a dev build has no list: keep everything
       const c = await caches.open(CACHE);
       for (const r of await c.keys()) {

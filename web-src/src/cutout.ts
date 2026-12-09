@@ -9,14 +9,14 @@ let worker: Worker | null = null, idle: ReturnType<typeof setTimeout> | undefine
 /** Runs the model in a worker that is terminated after 30 s idle (frees its WASM memory). */
 function infer(model: string, x: Float32Array): Promise<Float32Array> {
   clearTimeout(idle);
-  const w = (worker ||= new Worker(new URL('./cutout-worker.ts', import.meta.url), { type: 'module' }));
+  const w = (worker ||= new Worker(new URL('./ort-worker.ts', import.meta.url), { type: 'module' }));
   return new Promise((res, rej) => {
     w.onmessage = ({ data }: MessageEvent<{ m?: Float32Array; error?: string }>) => {
       idle = setTimeout(() => { worker?.terminate(); worker = null; }, IDLE_MS);
       data.error ? rej(new Error(data.error)) : res(data.m!);
     };
     w.onerror = (e) => { w.terminate(); worker = null; rej(e); };
-    w.postMessage({ model: new URL(model, location.href).href, x, size: IN }, [x.buffer]);
+    w.postMessage({ model: new URL(model, location.href).href, x, dims: [1, 3, IN, IN], gpu: true }, [x.buffer]);
   });
 }
 

@@ -43,7 +43,7 @@ export function flush(): Promise<number> {
         if (m.sticker) f.append('sticker', m.sticker, 'sticker');
         const r = await api<{ id: number }>('/meals', { method: 'POST', body: f });
         if (m.items?.length || m.note) {
-          await api(`/meals/${r.id}`, { method: 'PATCH', json: { items: m.items, note: m.note || '', status: m.items?.length ? 'confirmed' : undefined } });
+          await api(`/meals/${r.id}`, { method: 'PATCH', json: { items: m.items, note: m.note || '', status: m.items?.length ? (m.guess ? 'review' : 'confirmed') : undefined } });
         }
         await drop(m.key);
         sent++;

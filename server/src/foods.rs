@@ -59,25 +59,31 @@ pub(crate) async fn search(State(st): State<AppState>, User(_): User, Query(s): 
     }
     let filter = (0..words.len()).map(|i| format!("instr(name || ' ' || ifnull(maker, ''), ?{}) > 0", i + 2)).collect::<Vec<_>>().join(" AND ");
     let sql = format!(
-        "SELECT id, name, maker, unit, ifnull(serving, 100), kcal, carb, protein, fat, fiber, sugar, sodium FROM foods WHERE {filter}
+        "SELECT {COLUMNS} FROM foods WHERE {filter}
          ORDER BY name = ?1 DESC, instr(name, ?1) = 1 DESC, maker IS NOT NULL, length(name), name LIMIT 20"
     );
     let db = st.db();
     let mut stmt = db.prepare_cached(&sql)?;
     let params: Vec<&str> = std::iter::once(q).chain(words).collect();
-    let r1 = |v: f64| (v * 10.0).round() / 10.0;
     let rows = stmt
-        .query_map(rusqlite::params_from_iter(params), |r| {
-            let amount: f64 = r.get(4)?;
-            let per = |v: Option<f64>| v.map(|v| r1(v * amount / 100.0));
-            Ok(json!({
-                "id": r.get::<_, i64>(0)?, "name": r.get::<_, String>(1)?, "maker": r.get::<_, Option<String>>(2)?,
-                "unit": r.get::<_, String>(3)?, "amount": amount,
-                "kcal": (r.get::<_, f64>(5)? * amount / 100.0).round(),
-                "carb": per(r.get(6)?), "protein": per(r.get(7)?), "fat": per(r.get(8)?),
-                "fiber": per(r.get(9)?), "sugar": per(r.get(10)?), "sodium": per(r.get(11)?),
-            }))
-        })?
+        .query_map(rusqlite::params_from_iter(params), food_json)?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Json(json!(rows)))
+}
+
+pub(crate) const COLUMNS: &str = "id, name, maker, unit, ifnull(serving, 100), kcal, carb, protein, fat, fiber, sugar, sodium";
+
+/// A `COLUMNS` row as the app's Food: values for one serving (100 g or ml when
+/// the data has no serving size).
+pub(crate) fn food_json(r: &rusqlite::Row) -> rusqlite::Result<Value> {
+    let r1 = |v: f64| (v * 10.0).round() / 10.0;
+    let amount: f64 = r.get(4)?;
+    let per = |v: Option<f64>| v.map(|v| r1(v * amount / 100.0));
+    Ok(json!({
+        "id": r.get::<_, i64>(0)?, "name": r.get::<_, String>(1)?, "maker": r.get::<_, Option<String>>(2)?,
+        "unit": r.get::<_, String>(3)?, "amount": amount,
+        "kcal": (r.get::<_, f64>(5)? * amount / 100.0).round(),
+        "carb": per(r.get(6)?), "protein": per(r.get(7)?), "fat": per(r.get(8)?),
+        "fiber": per(r.get(9)?), "sugar": per(r.get(10)?), "sodium": per(r.get(11)?),
+    }))
 }

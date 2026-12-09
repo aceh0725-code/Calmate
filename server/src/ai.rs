@@ -5,6 +5,7 @@
 //! in `review` until someone confirms it, and their corrections teach new aliases.
 
 use std::path::Path as FsPath;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use axum::Json;
@@ -76,7 +77,10 @@ impl FromRequestParts<AppState> for Worker {
         let given = parts.headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer "));
         // Digests compared, so the time taken says nothing about the token.
         match given {
-            Some(t) if Sha256::digest(t) == Sha256::digest(&st.0.worker_token) => Ok(Worker),
+            Some(t) if Sha256::digest(t) == Sha256::digest(&st.0.worker_token) => {
+                st.0.worker_seen.store(now(), Ordering::Relaxed);
+                Ok(Worker)
+            }
             _ => Err(ApiError::Unauthorized),
         }
     }
@@ -139,13 +143,49 @@ fn claim(db: &Connection) -> rusqlite::Result<Option<i64>> {
     .optional()
 }
 
-/// Wakes a waiting worker once a new meal has settled.
+/// Wakes a waiting worker once a new meal has settled; with no worker
+/// around (laptop off), the NAS recognises the meal itself.
 pub(crate) fn wake_after_settle(st: &AppState) {
     let st = st.clone();
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_secs(SETTLE as u64 + 1)).await;
         st.0.jobs.notify_waiters();
+        if now() - st.0.worker_seen.load(Ordering::Relaxed) > WORKER_GONE {
+            tokio::task::spawn_blocking(move || nas_fallback(&st));
+        }
     });
+}
+
+/// A worker long-polls at most 60 s at a time, so after this long it is gone.
+const WORKER_GONE: i64 = 90;
+/// Below this CLIP score the NAS leaves the meal for the laptop or the user.
+const MIN_SCORE: f32 = 0.25;
+
+/// Recognises waiting meals with the phone's CLIP model, one at a time.
+fn nas_fallback(st: &AppState) {
+    let _one_at_a_time = st.0.cutting.lock().unwrap_or_else(|e| e.into_inner());
+    if !st.0.ai_dir.join("clip.onnx").exists() {
+        return;
+    }
+    loop {
+        let next = claim(&st.db()); // the lock must be gone before the body takes it again
+        let Ok(Some(id)) = next else { return };
+        let Ok(jpeg) = std::fs::read(st.0.photos.join(format!("{id}.jpg"))) else { continue };
+        let guess = match crate::clip::recognise(&jpeg, &st.0.ai_dir) {
+            Ok(g) => g.filter(|(_, p)| *p >= MIN_SCORE),
+            Err(e) => return eprintln!("nas clip meal {id}: {e}"),
+        };
+        let Some((label, _)) = guess else { continue };
+        // A learned correction of this label wins over the shipped food.
+        let grams = {
+            let db = st.db();
+            let food = resolve(&db, &label.zh).ok().flatten().unwrap_or(label.food);
+            db.query_row("SELECT ifnull(serving, 100) FROM foods WHERE id = ?1", [food], |r| r.get(0)).unwrap_or(100.0)
+        };
+        if let Err(e) = apply(st, id, &[Found { name: label.zh, grams, kcal: None }]) {
+            eprintln!("nas clip meal {id}: {e:?}");
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -197,20 +237,25 @@ pub(crate) async fn result(State(st): State<AppState>, _: Worker, Json(r): Json<
     if r.items.len() > 12 || r.items.iter().any(|i| i.name.trim().is_empty() || i.name.len() > 80 || !ok(i.grams, 5000.0)) {
         return Err(ApiError::BadRequest("up to 12 items, each a name and 0-5000 grams"));
     }
+    Ok(Json(json!({ "applied": apply(&st, r.id, &r.items)? })))
+}
+
+fn apply(st: &AppState, id: i64, items: &[Found]) -> Result<bool, ApiError> {
+    let ok = |f: f64, max: f64| f.is_finite() && (0.0..=max).contains(&f);
     let owner = {
         let mut db = st.db();
         let tx = db.transaction()?;
-        let meal: Option<(i64, String)> = tx.query_row("SELECT user_id, status FROM meals WHERE id = ?1", [r.id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+        let meal: Option<(i64, String)> = tx.query_row("SELECT user_id, status FROM meals WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
         let (owner, status) = meal.ok_or(ApiError::NotFound)?;
-        let filled: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM meal_items WHERE meal_id = ?1)", [r.id], |r| r.get(0))?;
+        let filled: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM meal_items WHERE meal_id = ?1)", [id], |r| r.get(0))?;
         if status != "pending" || filled {
-            return Ok(Json(json!({ "applied": false })));
+            return Ok(false);
         }
-        if r.items.is_empty() {
+        if items.is_empty() {
             // Nothing recognisable: don't try this photo again.
-            tx.execute("UPDATE meals SET ai_tries = ?1 WHERE id = ?2", (TRIES, r.id))?;
+            tx.execute("UPDATE meals SET ai_tries = ?1 WHERE id = ?2", (TRIES, id))?;
             tx.commit()?;
-            return Ok(Json(json!({ "applied": false })));
+            return Ok(false);
         }
         {
             let mut food = tx.prepare_cached("SELECT name, kcal, carb, protein, fat, fiber, sugar, sodium FROM foods WHERE id = ?1")?;
@@ -218,32 +263,93 @@ pub(crate) async fn result(State(st): State<AppState>, _: Worker, Json(r): Json<
                 "INSERT INTO meal_items(meal_id, food_id, label, grams, kcal, carb, protein, fat, fiber, sugar, sodium, source, ai_name)
                  VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'ai', ?12)",
             )?;
-            for i in &r.items {
+            for i in items {
                 let g = i.grams.round();
                 let name = i.name.trim();
                 let r1 = |v: Option<f64>| v.map(|v| (v * g / 10.0).round() / 10.0);
                 match resolve(&tx, name)? {
-                    Some(id) => {
-                        let (label, kcal, carb, protein, fat, fiber, sugar, sodium) = food.query_row([id], |f| {
+                    Some(food_id) => {
+                        let (label, kcal, carb, protein, fat, fiber, sugar, sodium) = food.query_row([food_id], |f| {
                             Ok((f.get::<_, String>(0)?, f.get::<_, f64>(1)?, f.get(2)?, f.get(3)?, f.get(4)?, f.get(5)?, f.get(6)?, f.get(7)?))
                         })?;
                         let kcal = (kcal * g / 100.0).round();
-                        ins.execute(rusqlite::params![r.id, id, label, g, kcal, r1(carb), r1(protein), r1(fat), r1(fiber), r1(sugar), r1(sodium), name])?;
+                        ins.execute(rusqlite::params![id, food_id, label, g, kcal, r1(carb), r1(protein), r1(fat), r1(fiber), r1(sugar), r1(sodium), name])?;
                     }
                     None => {
                         let kcal = i.kcal.filter(|k| ok(*k, 5000.0)).unwrap_or(0.0).round();
-                        ins.execute(rusqlite::params![r.id, None::<i64>, name, g, kcal, None::<f64>, None::<f64>, None::<f64>, None::<f64>, None::<f64>, None::<f64>, name])?;
+                        ins.execute(rusqlite::params![id, None::<i64>, name, g, kcal, None::<f64>, None::<f64>, None::<f64>, None::<f64>, None::<f64>, None::<f64>, name])?;
                     }
                 }
             }
         }
-        tx.execute("UPDATE meals SET status = 'review', updated_at = ?1 WHERE id = ?2", (now(), r.id))?;
+        tx.execute("UPDATE meals SET status = 'review', updated_at = ?1 WHERE id = ?2", (now(), id))?;
         tx.commit()?;
         owner
     };
-    crate::events::changed(&st, owner);
-    Ok(Json(json!({ "applied": true })))
+    crate::events::changed(st, owner);
+    Ok(true)
 }
+
+/// Private extras copied into `data_dir/ai/` (personal-use data, not in git):
+/// `foods-extra.tsv` adds dishes in the foods.tsv layout (a 13th column, the
+/// source, is ignored), `aliases-extra.tsv` English names for them, and the
+/// CLIP labels of `dishes.json` become aliases too. Re-read on every start.
+pub(crate) fn load_extra(db: &mut Connection, dir: &FsPath) -> Result<(), Box<dyn std::error::Error>> {
+    let read = |name: &str| std::fs::read_to_string(dir.join(name)).ok();
+    let tx = db.transaction()?;
+    if let Some(text) = read("foods-extra.tsv") {
+        let mut ins = tx.prepare("INSERT OR REPLACE INTO foods VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)")?;
+        let opt = |s: &str| (!s.is_empty()).then(|| s.to_owned());
+        for line in text.lines().filter(|l| !l.starts_with('#') && !l.is_empty()) {
+            let f: Vec<&str> = line.split('\t').collect();
+            let [id, name, maker, unit, serving, kcal, carb, protein, fat, fiber, sugar, sodium, ..] = f[..] else {
+                return Err(format!("bad foods-extra row: {line}").into());
+            };
+            ins.execute(rusqlite::params![id.parse::<i64>()?, name, opt(maker), unit, opt(serving), kcal, opt(carb), opt(protein), opt(fat), opt(fiber), opt(sugar), opt(sodium)])?;
+        }
+    }
+    if let Some(text) = read("aliases-extra.tsv") {
+        let mut ins = tx.prepare(
+            "INSERT OR IGNORE INTO food_alias(alias, food_id) SELECT ?1, id FROM foods WHERE name = ?2 AND maker IS NULL ORDER BY id LIMIT 1",
+        )?;
+        for (en, name) in text.lines().filter(|l| !l.starts_with('#')).filter_map(|l| l.split_once('\t')) {
+            ins.execute((normalize(en), name))?;
+        }
+    }
+    if let Ok(d) = crate::clip::dishes(dir) {
+        let mut ins = tx.prepare("INSERT OR IGNORE INTO food_alias(alias, food_id) SELECT ?1, id FROM foods WHERE id = ?2")?;
+        for l in d.labels {
+            ins.execute((normalize(&l.zh), l.food))?;
+        }
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// The phone's dish list: each CLIP label with the food it stands for now
+/// (learned corrections included), or 404 when the NAS has no model files.
+pub(crate) async fn dishes(State(st): State<AppState>, _: crate::auth::User) -> Result<Json<serde_json::Value>, ApiError> {
+    let d = crate::clip::dishes(&st.0.ai_dir).map_err(|_| ApiError::NotFound)?;
+    let db = st.db();
+    let mut food = db.prepare_cached(&format!("SELECT {} FROM foods WHERE id = ?1", crate::foods::COLUMNS))?;
+    let mut out = Vec::with_capacity(d.labels.len());
+    for l in d.labels {
+        let id = resolve(&db, &l.zh)?.unwrap_or(l.food);
+        out.push(json!({ "zh": l.zh, "food": food.query_row([id], crate::foods::food_json).optional()? }));
+    }
+    Ok(Json(json!({ "labels": out })))
+}
+
+/// The CLIP model and its text features for the phone, to signed-in users only.
+pub(crate) async fn file(State(st): State<AppState>, _: crate::auth::User, Path(name): Path<String>, req: axum::extract::Request) -> Result<Response, ApiError> {
+    use tower::ServiceExt;
+    if !["clip.onnx", "text.bin"].contains(&name.as_str()) {
+        return Err(ApiError::NotFound);
+    }
+    let r = tower_http::services::ServeFile::new(st.0.ai_dir.join(&name)).oneshot(req).await.map_err(|e| ApiError::Internal(e.to_string()))?;
+    Ok(r.into_response())
+}
+
 
 #[cfg(test)]
 mod tests {

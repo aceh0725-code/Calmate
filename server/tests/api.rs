@@ -897,3 +897,38 @@ async fn live_events_reach_owner_and_friends_only() {
     let mut other = strangers.into_body();
     assert!(tokio::time::timeout(std::time::Duration::from_millis(300), other.frame()).await.is_err(), "strangers hear nothing");
 }
+
+#[tokio::test]
+async fn private_dish_files_load_and_reach_signed_in_users_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let (data, web) = (dir.path().join("data"), dir.path().join("web"));
+    let ai = data.join("ai");
+    std::fs::create_dir_all(&ai).unwrap();
+    std::fs::create_dir_all(&web).unwrap();
+    std::fs::write(web.join("index.html"), "calmate").unwrap();
+    std::fs::write(ai.join("foods-extra.tsv"), "# header\n1000001\t토마토 달걀볶음 番茄炒蛋\t\tg\t250\t95\t5\t6\t6\t\t\t300\test\n").unwrap();
+    std::fs::write(ai.join("aliases-extra.tsv"), "tomato scrambled eggs\t토마토 달걀볶음 番茄炒蛋\n").unwrap();
+    std::fs::write(ai.join("dishes.json"), r#"{"labels":[{"zh":"番茄炒蛋","food":1000001}]}"#).unwrap();
+    std::fs::write(ai.join("text.bin"), [0u8; 1024]).unwrap();
+    let cfg = calmate::Config { data_dir: data.clone(), web_dir: web, secure_cookie: false };
+    let state = calmate::open(&cfg).unwrap();
+    calmate::add_user(&state, "mine", "pw-me-123", 1800).unwrap();
+    let app = calmate::router(state);
+    let me = login(&app, "mine", "pw-me-123").await;
+
+    let (s, b, _) = send(&app, req("GET", "/api/ai/dishes", Some(&me), None)).await;
+    assert_eq!(s, StatusCode::OK);
+    let food = &json_of(&b)["labels"][0]["food"];
+    assert_eq!((food["id"].as_i64(), food["kcal"].as_f64(), food["amount"].as_f64()), (Some(1000001), Some(238.0), Some(250.0)));
+    let (s, b, _) = send(&app, req("GET", "/api/ai/files/text.bin", Some(&me), None)).await;
+    assert_eq!((s, b.len()), (StatusCode::OK, 1024));
+    assert_eq!(send(&app, req("GET", "/api/ai/files/text.bin", None, None)).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(send(&app, req("GET", "/api/ai/files/dishes.json", Some(&me), None)).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(send(&app, req("GET", "/api/ai/files/..%2Fcalmate.db", Some(&me), None)).await.0, StatusCode::NOT_FOUND);
+    // The dish is searchable, and the English alias reaches it.
+    let (_, b, _) = send(&app, req("GET", &format!("/api/foods?q={}", urlencode("番茄炒蛋")), Some(&me), None)).await;
+    assert_eq!(json_of(&b)[0]["id"], json!(1000001));
+    let db = rusqlite::Connection::open(data.join("calmate.db")).unwrap();
+    let n: i64 = db.query_row("SELECT count(*) FROM food_alias WHERE food_id = 1000001", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 2);
+}

@@ -9,6 +9,7 @@
   import { icon } from '../ui.ts';
   import { t } from '../i18n.svelte.ts';
   import { me } from '../store.svelte.ts';
+  import { stale } from '../version.svelte.ts';
 
   let { active }: { active: 'mine' | 'history' | 'friend' | 'me' } = $props();
   const dot = $derived(me().incoming.length > 0);
@@ -20,7 +21,7 @@
 </script>
 
 {#snippet tab(key: typeof active, href: string, svg: string, label: string)}
-  <a class="tab" class:on={active === key} class:dot={key === 'friend' && dot} {href}><i>{@html svg}</i><span>{label}</span></a>
+  <a class="tab" class:on={active === key} class:dot={(key === 'friend' && dot) || (key === 'me' && stale())} {href}><i>{@html svg}</i><span>{label}</span></a>
 {/snippet}
 
 <nav class="bar">

@@ -65,7 +65,8 @@ main {
 .ibtn.on { color: var(--ink); background: #fff; box-shadow: var(--shadow); }
 
 /* week strip */
-.week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 6px 0 14px; touch-action: pan-y; }
+.week { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; margin: 1px 0 5px; }
+.week::-webkit-scrollbar { display: none; }
 @keyframes ringIn { from { stroke-dasharray: 0 101; } }
 .empty { position: relative; }
 

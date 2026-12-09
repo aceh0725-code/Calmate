@@ -4,6 +4,7 @@ WORKDIR /w
 COPY web-src/package.json web-src/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web-src/ .
+COPY VERSION ./VERSION
 RUN npm run build \
  && find dist -type f \( -name '*.js' -o -name '*.css' -o -name '*.html' -o -name '*.svg' -o -name '*.wasm' -o -name '*.onnx' -o -name '*.webmanifest' \) -exec gzip -k -9 {} +
 

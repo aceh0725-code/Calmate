@@ -281,6 +281,7 @@ pub fn router(state: AppState) -> Router {
     let web = state.0.web_dir.clone();
     let api = Router::new()
         .route("/health", get(|| async { "ok" }))
+        .route("/version", get(|| async { env!("CARGO_PKG_VERSION") }))
         .route("/events", get(events::stream))
         .route("/signup", post(auth::signup))
         .route("/login", post(auth::login))

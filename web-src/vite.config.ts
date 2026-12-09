@@ -1,4 +1,9 @@
 import { defineConfig, type Plugin } from 'vite';
+import { existsSync, readFileSync } from 'node:fs';
+
+// The repo's VERSION file (one level up; the Docker build copies it next to this file).
+const vfile = ['VERSION', '../VERSION'].find((f) => existsSync(f));
+const version = vfile ? readFileSync(vfile, 'utf8').trim() : 'dev';
 
 /** Writes this build's /assets/ file list into sw.js, so the service worker can drop older files. */
 const swAssets = (): Plugin => ({
@@ -15,6 +20,7 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 
 export default defineConfig({
   plugins: [svelte(), swAssets()],
+  define: { __APP_VERSION__: JSON.stringify(version) },
   server: { proxy: { '/api': 'http://127.0.0.1:8080' } },
   build: {
     target: 'es2022',

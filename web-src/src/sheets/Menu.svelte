@@ -9,6 +9,7 @@
   import { bgmOn, setBgm } from '../bgm.ts';
   import { sfxOn, setSfx } from '../sound.ts';
   import { installed, installFromMenu } from '../install.ts';
+  import { APP_VERSION, serverVersion, hardRefresh } from '../version.ts';
   import LangSwitch from '../lib/LangSwitch.svelte';
   import type { SheetProps } from '../sheet.svelte.ts';
 
@@ -17,6 +18,8 @@
   let bgm = $state(bgmOn());
   let sfxState = $state(sfxOn());
   pushState().then((s) => (push = s));
+  let server = $state('');
+  serverVersion().then((v) => (server = v.trim()));
 
   async function togglePush() {
     const st = push;
@@ -65,9 +68,11 @@
   {#if !installed()}<button class="row" onclick={() => { close(); installFromMenu(); }}>{t('inst.menu')}</button>{/if}
   <LangSwitch after={close} />
   <button class="row danger" onclick={logout}>{t('logout')}</button>
+  <button class="ver" onclick={hardRefresh}>{t('ver.app')} v{APP_VERSION}{#if server} · {t('ver.server')} v{server}{/if}{#if server && server !== APP_VERSION} · {t('ver.old')}{:else} · {t('ver.tap')}{/if}</button>
 </div>
 
 <style>
+  .ver { display: block; margin: 14px auto 0; font-size: 12px; color: var(--gray); }
   .muted { color: var(--gray); font-weight: 400; font-size: 13px; }
   .row .state { float: right; color: var(--gray); font-size: 13px; }
   .row .state.on { color: #3c7a1d; font-weight: 600; }

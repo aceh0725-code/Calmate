@@ -101,6 +101,11 @@
   let guesses = $state<Guess[]>([]);
   let aiName: string | null = null;
   let aiMsg = $state('');
+  // The top guess filled in by itself (nosh-style); any tap or edit makes it the user's own.
+  let auto = false;
+  // How much of one DB serving was eaten: the photo can't tell, so it's one tap.
+  const PORTIONS = [0.5, 1, 1.5, 2];
+  let portion = $state(1);
 
   async function review({ blob, bitmap, taken = null }: { blob: Blob; bitmap: ImageBitmap; taken?: Date | null }) {
     gen++;
@@ -141,18 +146,30 @@
     aiMsg = t('cap.aiThinking');
     try {
       const g = await guess(x, (pct) => { if (shot === mine) aiMsg = t('cap.aiLoading', { p: pct }); });
-      if (shot === mine) guesses = g;
+      if (shot !== mine) return;
+      guesses = g;
+      if (!name.trim() && g[0]?.p >= SURE) {
+        pickGuess(g[0]);
+        auto = true;
+      }
     } catch (e) {
       console.warn('on-device dish recognition failed, the NAS or laptop will do it', e);
     }
-    if (shot === mine) aiMsg = '';
+    if (shot === mine) aiMsg = ''; // (also after a failure)
   }
 
   function pickGuess(g: Guess) {
     name = g.food.name;
     food = g.food;
-    kcal = g.food.kcal;
     aiName = g.zh;
+    auto = false;
+    setPortion(1);
+  }
+
+  function setPortion(p: number) {
+    portion = p;
+    auto = false;
+    if (food) kcal = Math.round(food.kcal * p);
   }
 
   function retake() {
@@ -169,6 +186,8 @@
     food = null;
     guesses = [];
     aiName = null;
+    auto = false;
+    portion = 1;
   }
 
   /** The typed food as one item; a DB pick brings its nutrients, scaled to the kcal typed. */
@@ -186,11 +205,8 @@
     if (!shot) return;
     saving = true;
     sfx('stick');
-    // Nothing typed: a sure enough guess goes in, marked for review like the laptop's.
-    const guessed = !name.trim() && guesses[0]?.p >= SURE;
-    if (guessed) pickGuess(guesses[0]);
     const items = name.trim() ? [item(name.trim())] : [];
-    await outbox.add({ day, meal_type: type, owner: forFriend || undefined, photo: shot.blob, sticker, items, note: note.trim(), guess: guessed });
+    await outbox.add({ day, meal_type: type, owner: forFriend || undefined, photo: shot.blob, sticker, items, note: note.trim(), guess: auto });
     go(forFriend ? '#/friend' : '#/');
     await refreshLocal();
     sync();
@@ -237,8 +253,13 @@
         <div class="guess"><span>{t('cap.ai')}</span>{#each guesses as g (g.zh)}<button type="button" class:on={food?.id === g.food.id} onclick={() => pickGuess(g)}>{g.food.name}</button>{/each}</div>
       {:else if aiMsg}<div class="guess"><span>{aiMsg}</span></div>{/if}
       <Chips options={MEAL_KINDS} bind:value={type} label={mealLabel} />
-      <FoodPick bind:value={name} placeholder={t('cap.name')} maxlength={60} onpick={(f) => { food = f; aiName = null; if (f) kcal = f.kcal; }} />
-      <input placeholder="kcal" type="number" inputmode="numeric" min="0" bind:value={kcal} />
+      <FoodPick bind:value={name} placeholder={t('cap.name')} maxlength={60} onpick={(f) => { food = f; aiName = null; auto = false; portion = 1; if (f) kcal = f.kcal; }} />
+      {#if food}
+        <div class="chips portion">
+          {#each PORTIONS as p (p)}<button type="button" class:on={p === portion} onclick={() => setPortion(p)}>{t(`cap.p${p * 10}`, { g: Math.round(food.amount * p), u: food.unit })}</button>{/each}
+        </div>
+      {/if}
+      <input placeholder="kcal" type="number" inputmode="numeric" min="0" bind:value={kcal} oninput={() => (auto = false)} />
       <textarea placeholder={t('cap.note')} rows="2" maxlength="120" bind:value={note}></textarea>
       <div class="cap-actions">
         <button class="ghost" onclick={retake}>{t('cap.retake')}</button>
@@ -272,6 +293,7 @@
   .guess span { flex: none; font-size: 12px; font-weight: 700; color: #ffb13d; }
   .guess button { flex: none; padding: 7px 12px; border-radius: 999px; background: #fff8e6; box-shadow: inset 0 0 0 1.5px #ffd84d; color: var(--brown); font-size: 13px; font-weight: 600; }
   .guess button.on { background: var(--ink); color: #fff; box-shadow: none; }
+  .portion button { padding: 6px 0; font-size: 13px; line-height: 1.25; white-space: pre-line; }
   .cap-form > :global(*) { animation: fadeUp .4s ease both; }
   .cap-form > :global(:nth-child(2)) { animation-delay: .06s; }
    .cap-form > :global(:nth-child(3)) { animation-delay: .12s; }

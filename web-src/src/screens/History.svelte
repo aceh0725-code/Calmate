@@ -7,12 +7,13 @@
 </script>
 
 <script lang="ts">
-  import { S, rows, go, me } from '../store.svelte.ts';
+  import { S, rows, go, me, loadDay, dayData } from '../store.svelte.ts';
   import { api } from '../api.ts';
-  import { icon, parseDay, addDays, fmtDay } from '../ui.ts';
+  import { icon, parseDay, addDays, fmtDay, MEAL_KINDS, mealLabel, kcalOf } from '../ui.ts';
   import { t, dow } from '../i18n.svelte.ts';
   import NavBar from '../lib/NavBar.svelte';
-  import type { HistoryRow } from '../types.ts';
+  import Sticker from '../lib/Sticker.svelte';
+  import type { Day, HistoryRow } from '../types.ts';
 
   let month = $state(keep || S.day.slice(0, 8) + '01'); // first day of the month shown, `YYYY-MM-01`
   $effect(() => { keep = month; });
@@ -42,6 +43,60 @@
   const top = $derived(Math.max(goal * 1.25, ...vals));
   const y = (v: number) => H - (v / top) * H;
 
+  // This week in detail: the day endpoint has each day's meals and exercises.
+  const weekDays = $derived([...Array(7)].map((_, i) => fmtDay(addDays(mon, i))).filter((k) => k <= S.today));
+  $effect(() => { for (const k of weekDays) loadDay(me().id, k); });
+  const wk = $derived(weekDays.map((k) => dayData(me().id, k)).filter((d): d is Day => !!d));
+  const wMeals = $derived(wk.flatMap((d) => d.meals));
+  const byKind = $derived(MEAL_KINDS.map((k) => {
+    const ms = wMeals.filter((m) => m.meal_type === k);
+    return { k, n: ms.length, kcal: ms.reduce((a, m) => a + kcalOf(m), 0) };
+  }));
+  const kindMax = $derived(Math.max(1, ...byKind.map((b) => b.kcal)));
+  const exs = $derived(wk.flatMap((d) => d.exercises));
+  const ex = $derived.by(() => {
+    const mins = new Map<string, number>();
+    for (const x of exs) mins.set(x.kind, (mins.get(x.kind) || 0) + x.minutes);
+    const top = [...mins].sort((a, b) => b[1] - a[1])[0]?.[0];
+    return { min: exs.reduce((a, x) => a + x.minutes, 0), kcal: Math.round(exs.reduce((a, x) => a + x.kcal, 0)), days: wk.filter((d) => d.exercises.length).length, top };
+  });
+
+  // Streak and badges from the last 120 days. Today not logged yet doesn't break it.
+  const long = $derived(rows(fmtDay(addDays(parseDay(S.today), -119)), S.today));
+  const has = (k: string) => (long?.get(k)?.meals || 0) > 0;
+  const streak = $derived.by(() => {
+    let d = parseDay(S.today), n = 0;
+    if (!has(S.today)) d = addDays(d, -1);
+    while (has(fmtDay(d))) { n++; d = addDays(d, -1); }
+    return n;
+  });
+  const best = $derived.by(() => {
+    let run = 0, top = 0;
+    for (let i = 119; i >= 0; i--) { run = has(fmtDay(addDays(parseDay(S.today), -i))) ? run + 1 : 0; top = Math.max(top, run); }
+    return top;
+  });
+  const all = $derived(long ? [...long.values()] : []);
+  const count = (f: (r: HistoryRow) => boolean) => all.filter(f).length;
+  // Each badge: i18n key, earned, colour, a small hand-drawn glyph (24 x 24).
+  const GLYPH = {
+    leaf: '<path d="M6 18c0-8 5-12 12-12 0 8-4 12-12 12zM6 18l7-7"/>',
+    flame: '<path d="M12 3c1 4 5 6 5 11a5 5 0 0 1-10 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-5 0-9z"/>',
+    star: '<path d="M12 4l2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z"/>',
+    drop: '<path d="M12 4c3 4 6 7 6 10a6 6 0 0 1-12 0c0-3 3-6 6-10z"/>',
+    run: '<circle cx="14" cy="5" r="2"/><path d="M8 21l3-6 3 3v4M7 11l4-3 3 3 3 1M11 8l-1 5"/>',
+    scale: '<rect x="4" y="5" width="16" height="14" rx="4"/><path d="M9 10a3 3 0 0 1 6 0M12 10l1-2"/>',
+  };
+  const badges = $derived([
+    ['bd.first', all.some((r) => r.meals > 0), '#ffb13d', GLYPH.leaf],
+    ['bd.s3', best >= 3, '#ff8a65', GLYPH.flame],
+    ['bd.s7', best >= 7, '#ff6f61', GLYPH.flame],
+    ['bd.s30', best >= 30, '#e0484a', GLYPH.flame],
+    ['bd.goal7', count((r) => r.kcal > 0 && r.kcal <= goal) >= 7, '#7cc95a', GLYPH.star],
+    ['bd.water', count((r) => r.water_ml >= 2000) >= 5, '#5aaee0', GLYPH.drop],
+    ['bd.move', count((r) => r.burned > 0) >= 5, '#a084dc', GLYPH.run],
+    ['bd.weigh', count((r) => r.weight != null) >= 10, '#8d7b6a', GLYPH.scale],
+  ] as const);
+
   /** CalJimi-style: first ever, now, target, and change so far. */
   let wr = $state<{ first: number | null; last: number | null }>({ first: null, last: null });
   api<typeof wr>('/weights').then((r) => (wr = r)).catch(() => {});
@@ -70,7 +125,7 @@
 <main class="history">
   <header class="top">
     <button class="ibtn" aria-label={t('back')} onclick={() => go('#/')}>{@html icon.back}</button>
-    <span class="top-title">{t('hist.title')}</span>
+    <span class="top-title">{t('tab.stats')}</span>
     <a class="chip-btn" href="#/report">{t('rep.title')}</a>
   </header>
   <section class="book cal">
@@ -107,6 +162,46 @@
         {/each}
         <line x1="0" x2={W} y1={y(goal)} y2={y(goal)} class="goal" />
       </svg>
+    </div>
+  </section>
+  <section class="book">
+    <div class="book-label">{t('st.meals')}</div>
+    <div class="kinds">
+      {#each byKind as b (b.k)}
+        <span>{mealLabel(b.k)}</span><i><s style="width:{(b.kcal / kindMax) * 100}%"></s></i><b>{b.kcal} kcal</b><small>{t('st.times', { n: b.n })}</small>
+      {/each}
+    </div>
+  </section>
+  <section class="book">
+    <div class="book-label">{t('st.ex')}</div>
+    {#if exs.length}
+      <div class="stats">
+        {@render stat(t('st.exMin'), ex.min, t('min'))}
+        {@render stat(t('st.exKcal'), ex.kcal, 'kcal')}
+        {@render stat(t('st.exDays'), ex.days, t('hist.dayUnit'))}
+      </div>
+      {#if ex.top}<p class="hint">{t('st.exTop', { kind: t('ex.' + ex.top) })}</p>{/if}
+    {:else}
+      <p class="hint">{t('st.exNone')}</p>
+    {/if}
+  </section>
+  {#if wMeals.length}
+    <section class="book">
+      <div class="book-label">{t('st.photos')}</div>
+      <div class="gallery">
+        {#each wMeals as m (m.id)}<a href="#/meal/{m.id}"><Sticker meal={m} /></a>{/each}
+      </div>
+    </section>
+  {/if}
+  <section class="book">
+    <div class="streak">
+      <div><b class="pen">{streak}</b><span>{t('st.streak')}</span></div>
+      <small>{t('st.best', { n: best })}</small>
+    </div>
+    <div class="badges">
+      {#each badges as [k, got, color, glyph] (k)}
+        <div class:got><i style="--c:{color}"><svg viewBox="0 0 24 24">{@html glyph}</svg></i><small>{t(k)}</small></div>
+      {/each}
     </div>
   </section>
   <section class="book">
@@ -154,6 +249,26 @@
   .wsum { display: flex; align-items: baseline; gap: 8px; }
   .wsum :global(span) { font-size: 26px; color: var(--brown); }
   .wsum :global(small) { color: var(--gray); }
+  .kinds { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 8px 10px; margin-top: 10px; font-size: 13px; }
+  .kinds :global(i) { height: 8px; border-radius: 4px; background: #efe9e2; overflow: hidden; }
+  .kinds :global(s) { display: block; height: 100%; border-radius: 4px; background: #ffc56b; }
+  .kinds :global(b) { font-weight: 600; color: var(--brown); text-align: right; }
+  .kinds :global(small) { color: var(--gray); font-size: 11px; }
+  .gallery { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+  .gallery :global(a) { aspect-ratio: 1; display: grid; place-items: center; min-width: 0; overflow: hidden; }
+  .gallery :global(img.st) { width: auto; height: auto; max-width: 100%; max-height: 100%; }
+  .gallery :global(.ph) { width: 85%; height: 85%; }
+  .gallery :global(.ph img) { width: 100%; height: 100%; object-fit: cover; }
+  .streak { display: flex; justify-content: space-between; align-items: baseline; }
+  .streak :global(b) { font-size: 40px; font-weight: 400; color: #ff6f61; margin-right: 6px; }
+  .streak :global(span) { color: var(--brown); font-size: 15px; }
+  .streak :global(small) { color: var(--gray); }
+  .badges { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 4px; margin-top: 12px; text-align: center; }
+  .badges :global(i) { display: grid; place-items: center; width: 52px; height: 52px; margin: 0 auto 4px; border-radius: 50%; border: 2.5px dashed #d8cfc5; color: #cfc6bc; transform: rotate(-6deg); }
+  .badges :global(svg) { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .badges :global(.got i) { border: 2.5px solid var(--c); background: color-mix(in srgb, var(--c) 16%, #fff); color: var(--c); }
+  .badges :global(small) { font-size: 11px; color: var(--gray); }
+  .badges :global(.got small) { color: var(--brown); font-weight: 600; }
   .stats.w5 { grid-template-columns: repeat(5, 1fr); border-top: 0; margin-top: 4px; padding-top: 0; }
   .stats.w5 :global(b) { font-size: 20px; }
 </style>

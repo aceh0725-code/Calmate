@@ -49,6 +49,13 @@
     }
   }
 
+  // Side by side under the cards: macros and exercise, each as a share of the pair.
+  const sum = (d: Day | undefined, k: 'carb' | 'protein' | 'fat') => (d?.meals || []).reduce((a, m) => a + macro(m, k), 0);
+  const versus = $derived([
+    ...(['carb', 'protein', 'fat'] as const).map((k) => [t(k), sum(mine, k), sum(theirs, k), 'g'] as const),
+    [t('st.exKcal'), Math.round(mine?.burned || 0), Math.round(theirs?.burned || 0), 'kcal'] as const,
+  ]);
+
   const hhmm = (s: number) => { const at = new Date(s * 1000); return `${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')}`; };
 </script>
 
@@ -89,6 +96,15 @@
       <div class="chain">{@html icon.link}</div>
       {@render person(f.nickname, theirs, f.kcal_goal, 'them')}
     </section>
+    <div class="vs">
+      {#each versus as [label, a, b, unit] (label)}
+        <b class:win={a > b}>{a}<small>{unit}</small></b>
+        <i><s class="me" style:width="{a + b ? (a / (a + b)) * 100 : 50}%"></s></i>
+        <span>{label}</span>
+        <i><s class="them" style:width="{a + b ? (b / (a + b)) * 100 : 50}%"></s></i>
+        <b class:win={b > a}>{b}<small>{unit}</small></b>
+      {/each}
+    </div>
     <div class="tabs">
       <button class:on={S.ftab === 'meals'} onclick={() => (S.ftab = 'meals')}>{t('friendMeals', { name: f.nickname })}</button>
       <button class:on={S.ftab === 'reactions'} onclick={() => (S.ftab = 'reactions')}>{t('reactLog')}</button>
@@ -168,4 +184,14 @@
   .fpick { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 6px; scrollbar-width: none; }
   .fpick :global(button) { flex: none; padding: 6px 14px; border-radius: 999px; background: #fff; box-shadow: inset 0 0 0 1.5px var(--line); color: #8a7f75; font-weight: 600; font-size: 13px; }
   .fpick button.on { background: var(--green); color: #fff; box-shadow: none; }
+  .vs { display: grid; grid-template-columns: 54px 1fr auto 1fr 54px; align-items: center; gap: 6px 6px; margin: 4px 16px 12px; font-size: 12px; }
+  .vs :global(b) { font-weight: 600; color: var(--gray); }
+  .vs :global(b:last-child), .vs :global(b:nth-child(5n)) { text-align: right; }
+  .vs :global(b.win) { color: var(--brown); }
+  .vs :global(small) { font-weight: 400; font-size: 10px; margin-left: 1px; }
+  .vs :global(span) { color: var(--gray); text-align: center; min-width: 40px; }
+  .vs :global(i) { height: 6px; border-radius: 3px; background: #efe9e2; overflow: hidden; display: flex; }
+  .vs :global(i:nth-child(5n+2)) { justify-content: flex-end; }
+  .vs :global(s.me) { background: #ffc56b; border-radius: 3px; }
+  .vs :global(s.them) { background: #9ed873; border-radius: 3px; }
 </style>

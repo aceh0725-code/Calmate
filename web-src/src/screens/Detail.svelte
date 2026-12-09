@@ -14,12 +14,14 @@
   import { openLazy } from '../sheet.svelte.ts';
   import { SHEETS } from '../lazy.ts';
   import { icon, kcalOf, nameOf, mealLabel, macro } from '../ui.ts';
+  import { tips } from '../tools.ts';
   import { t } from '../i18n.svelte.ts';
   import Sticker from '../lib/Sticker.svelte';
   import type { Meal, NutrientKey } from '../types.ts';
 
   let { id }: { id: number } = $props();
   const found = $derived(findMeal(id));
+  const notes = $derived(found ? tips(found.meal, me().kcal_goal) : []);
   $effect(() => {
     if (found) return;
     // Opened directly: load today's days for both of us and look again.
@@ -63,6 +65,36 @@
       toast(t('saveFail'));
     }
   }
+  async function patch(m: Meal, uid: number, day: string, json: object) {
+    try {
+      await api(`/meals/${m.id}`, { method: 'PATCH', json });
+      await loadDay(uid, day, true);
+    } catch {
+      sfx('oops');
+      toast(t('saveFail'));
+    }
+  }
+
+  // Portion: every line scaled by the same factor (nosh's 100%).
+  let scaling = $state(false);
+  const SCALES = [0.5, 0.75, 1.25, 1.5, 2];
+  const grams = (m: Meal) => Math.round(m.items.reduce((a, i) => a + (i.grams || 0), 0));
+  function scale(m: Meal, uid: number, day: string, f: number) {
+    scaling = false;
+    const r = (v: number | null) => (v == null ? null : Math.round(v * f * 10) / 10);
+    const items = m.items.map((i) => ({ ...i, grams: Math.round(i.grams * f), kcal: Math.round(i.kcal * f), carb: r(i.carb), protein: r(i.protein), fat: r(i.fat), fiber: r(i.fiber), sugar: r(i.sugar), sodium: r(i.sodium) }));
+    sfx('stick');
+    patch(m, uid, day, { items });
+  }
+
+  // The memo note, written in place.
+  let memo = $state<string | null>(null);
+  function saveMemo(m: Meal, uid: number, day: string) {
+    const v = (memo ?? '').trim();
+    memo = null;
+    if (v !== (m.note || '')) patch(m, uid, day, { note: v });
+  }
+
   const NUTRI: [NutrientKey, string][] = [['carb', 'g'], ['protein', 'g'], ['fat', 'g'], ['fiber', 'g'], ['sugar', 'g'], ['sodium', 'mg']];
 </script>
 
@@ -78,15 +110,36 @@
       <button class="ibtn" aria-label={t('more')} onclick={() => openLazy(SHEETS.more, { m, uid, day })}>{@html icon.more}</button>
     </header>
     <div class="ring"><Sticker meal={m} bind:img /></div>
-    <h1 class="pen dname" class:dim={!name}>{name || t('noName')}</h1>
+    <div class="dhead">
+      <h1 class="pen dname" class:dim={!name}>{name || t('noName')}</h1>
+      {#if m.items.length}<button class="pen dpill" onclick={() => (scaling = !scaling)}>{grams(m) ? `${grams(m)}g` : t('portion')}</button>{/if}
+    </div>
+    {#if scaling}
+      <div class="scales">{#each SCALES as f (f)}<button onclick={() => scale(m, uid, day, f)}>×{f}</button>{/each}</div>
+    {/if}
     <div class="dkcal pen">{kcalOf(m)} kcal</div>
     <div class="nutri">
       {#each NUTRI as [k, unit] (k)}
         <div><small>{t(k)}</small><b class="pen">{num(m, k, unit)}</b></div>
       {/each}
     </div>
-    {#if m.note}<div class="memo big pen">{m.note}</div>{/if}
+    {#if memo != null}
+      <!-- svelte-ignore a11y_autofocus -->
+      <textarea class="memo big pen" rows="2" maxlength="120" autofocus bind:value={memo} onblur={() => saveMemo(m, uid, day)}></textarea>
+    {:else}
+      <button class="memo big pen" class:dim={!m.note} onclick={() => (memo = m.note || '')}>{m.note || t('memoAdd')}</button>
+    {/if}
+    {#if m.status === 'review' || m.items.some((i) => i.ai_name)}
+      <button class="wrong" onclick={() => openLazy(SHEETS.edit, { m, uid, day })}>{t('wrongGuess')}</button>
+    {/if}
     {#if m.status === 'review'}<p class="ai-note">{t('aiGuess')}</p>{/if}
+    {#if notes.length}
+      <section class="tips">
+        <h4 class="pen">{t('tips')}</h4>
+        {#each notes as [k, v] (k)}<p class="pen">{t(k, v)}</p>{/each}
+        <small>{t('tipsNote')}</small>
+      </section>
+    {/if}
     <div class="acts">
       {#if m.status === 'review'}<button class="pill" onclick={() => confirm(m, uid, day)}>{t('aiRight')}</button>{/if}
       <button class="pill edit" onclick={() => openLazy(SHEETS.edit, { m, uid, day })}><i>{@html icon.edit}</i>{t('edit')}</button>
@@ -95,7 +148,18 @@
 {/if}
 
 <style>
-  .memo.big { position: static; max-width: 80%; margin: 18px auto 0; font-size: 22px; padding: 12px 16px; display: block; transform: rotate(-2deg); }
+  .memo.big { position: static; max-width: 80%; margin: 18px auto 0; font-size: 22px; padding: 12px 16px; display: block; transform: rotate(-2deg); text-align: left; }
+  textarea.memo.big { width: 80%; border: 0; resize: none; font: inherit; font-size: 22px; }
+  .dhead { display: flex; justify-content: center; align-items: center; gap: 8px; margin-top: 6px; }
+  .dhead .dname { margin: 0; }
+  .dpill { padding: 4px 12px; border-radius: 14px; background: rgba(255,255,255,.6); font-size: 22px; color: var(--brown); }
+  .scales { display: flex; justify-content: center; gap: 6px; margin-top: 8px; }
+  .scales :global(button) { padding: 6px 12px; border-radius: 999px; background: #fff; box-shadow: inset 0 0 0 1.5px var(--line); color: var(--brown); font-size: 13px; font-weight: 600; }
+  .wrong { display: block; margin: 16px auto 0; color: #b7ada4; font-size: 13px; text-decoration: underline dotted; }
+  .tips { margin: 24px 18px 0; padding: 16px 18px; border-radius: 22px; background: rgba(255,255,255,.7); box-shadow: inset 0 0 0 1.5px #eee5da; }
+  .tips h4 { margin: 0 0 6px; font-size: 24px; font-weight: 400; color: var(--brown); border-bottom: 1px solid #eee5da; padding-bottom: 6px; }
+  .tips p { margin: 6px 0; font-size: 19px; line-height: 1.45; color: var(--brown); }
+  .tips small { display: block; margin-top: 8px; color: #c3b9af; font-size: 11px; }
   /* detail */
   .detail { min-height: 100dvh; background: linear-gradient(var(--tint, #fdf3e7) 0, var(--bg) 60%); max-width: none; }
   .detail > :global(*) { max-width: 520px; margin-left: auto; margin-right: auto; }

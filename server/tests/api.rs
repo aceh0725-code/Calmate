@@ -932,3 +932,34 @@ async fn private_dish_files_load_and_reach_signed_in_users_only() {
     let n: i64 = db.query_row("SELECT count(*) FROM food_alias WHERE food_id = 1000001", [], |r| r.get(0)).unwrap();
     assert_eq!(n, 2);
 }
+
+#[tokio::test]
+async fn my_foods_and_what_to_eat() {
+    let t = setup().await;
+    let me = login(&t.app, "mine", "pw-me-123").await;
+    let (kimchi, rice) = (food_id(&t, &me, "김치찌개").await, food_id(&t, &me, "비빔밥").await);
+    for f in [kimchi, rice, kimchi] {
+        let (_, b, _) = send(&t.app, upload(&me, "2026-12-09")).await;
+        let id = json_of(&b)["id"].as_i64().unwrap();
+        let items = json!({"items": [{"label": "x", "grams": 100.0, "kcal": 100.0, "food_id": f}]});
+        send(&t.app, req("PATCH", &format!("/api/meals/{id}"), Some(&me), Some(items))).await;
+    }
+    let (_, b, _) = send(&t.app, req("GET", "/api/foods/mine", Some(&me), None)).await;
+    let ids: Vec<i64> = json_of(&b).as_array().unwrap().iter().map(|f| f["id"].as_i64().unwrap()).collect();
+    assert_eq!(ids, [kimchi, rice], "most often first");
+    // Someone else's meals are not mine.
+    let fr = login(&t.app, "friend", "pw-friend-123").await;
+    let (_, b, _) = send(&t.app, req("GET", "/api/foods/mine", Some(&fr), None)).await;
+    assert_eq!(json_of(&b), json!([]));
+
+    let (_, b, _) = send(&t.app, req("GET", "/api/foods/suggest?kcal=600&protein=40", Some(&me), None)).await;
+    let foods = json_of(&b);
+    let foods = foods.as_array().unwrap();
+    assert_eq!(foods.len(), 6);
+    for f in foods {
+        let k = f["kcal"].as_f64().unwrap();
+        assert!(f["maker"].is_null() && (200.0..=541.0).contains(&k), "{f}");
+    }
+    let (_, b, _) = send(&t.app, req("GET", "/api/foods/suggest?kcal=80", Some(&me), None)).await;
+    assert_eq!(json_of(&b), json!([]), "nothing fits");
+}

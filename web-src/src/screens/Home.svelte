@@ -17,7 +17,7 @@
   import WeekStrip from '../lib/WeekStrip.svelte';
   import Roll from '../lib/Roll.svelte';
   import Sticker from '../lib/Sticker.svelte';
-  import type { Day, Meal, NutrientKey } from '../types.ts';
+  import type { Day, Food, Meal, NutrientKey } from '../types.ts';
 
   const uid = $derived(me().id);
   const d = $derived(dayData(uid, S.day));
@@ -51,6 +51,23 @@
   $effect(() => localStorage.setItem('homeView', asList ? 'list' : 'board'));
   // Daily targets from the kcal goal: 55% carbs, 20% protein, 25% fat (4, 4, 9 kcal per g).
   const TARGET: Partial<Record<NutrientKey, number>> = { carb: 0.55 / 4, protein: 0.2 / 4, fat: 0.25 / 9 };
+
+  // "What to eat?": dishes that fit what is left today, protein first while it's short.
+  let ideas = $state.raw<Food[] | null>(null);
+  async function suggest() {
+    if (!plan) return;
+    const protein = Math.round(goal * TARGET.protein! - meals.reduce((a, m) => a + macro(m, 'protein'), 0));
+    try {
+      ideas = await api<Food[]>(`/foods/suggest?kcal=${plan.left}&protein=${Math.max(0, protein)}`);
+      sfx('pop');
+    } catch {
+      toast(t('ideas.fail'));
+    }
+  }
+  function eat(f: Food) {
+    wanted.food = f;
+    location.hash = '#/capture';
+  }
 
   const CUP = 250; // ml per cup
   /** Daily water goal: about 33 ml per kg of the latest weight (CalJimi does the same), else 2 L. */
@@ -149,6 +166,15 @@
         <div class="mac"><span>{t(k)} <b>{got}</b>/{want}g</span><i><s class:over={got > want} style="width:{Math.min(100, (got / want) * 100)}%"></s></i></div>
       {/each}
     </div>
+    {#if S.day === S.today && plan && plan.left >= 150}
+      <button class="ideas-btn pen" onclick={suggest}>{t(ideas ? 'ideas.again' : 'ideas.ask')}</button>
+      {#if ideas}
+        <div class="ideas">
+          {#each ideas as f (f.id)}<button onclick={() => eat(f)}><b>{f.name}</b><small>{f.kcal} kcal · {t('protein')} {Math.round(f.protein ?? 0)}g</small></button>{/each}
+          {#if !ideas.length}<p>{t('ideas.none')}</p>{/if}
+        </div>
+      {/if}
+    {/if}
     {#if asList}
       {#each MEAL_KINDS as k (k)}
         {@const ms = meals.filter((m) => m.meal_type === k)}
@@ -260,6 +286,12 @@
   .mac :global(s) { display: block; height: 100%; border-radius: 3px; background: #9ed873; transition: width .6s ease; }
   .mac :global(s.over) { background: var(--red); }
   .book-macros :global(b) { color: var(--brown); font-weight: 600; }
+  .ideas-btn { display: block; margin: 10px 0 0 auto; padding: 4px 12px; border-radius: 999px; background: #fff6d8; color: var(--brown); font-size: 19px; }
+  .ideas { display: flex; gap: 8px; overflow-x: auto; margin: 8px -4px 0; padding: 2px 4px 6px; scrollbar-width: none; }
+  .ideas :global(button) { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border-radius: 16px; background: #fff; box-shadow: inset 0 0 0 1.5px #eee5da; text-align: left; max-width: 150px; }
+  .ideas :global(b) { font-size: 14px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 126px; }
+  .ideas :global(small) { font-size: 11px; color: var(--gray); white-space: nowrap; }
+  .ideas :global(p) { margin: 4px; color: var(--gray); font-size: 13px; }
   .book-head { display: flex; justify-content: space-between; align-items: center; }
   .view { width: 32px; height: 32px; display: grid; place-items: center; color: var(--gray); }
   .view :global(svg) { width: 20px; height: 20px; }

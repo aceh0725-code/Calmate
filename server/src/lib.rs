@@ -297,6 +297,8 @@ pub fn router(state: AppState) -> Router {
         .route("/exercises/{id}", delete(plan::drop_exercise))
         .route("/me/settings", put(plan::settings))
         .route("/foods", get(foods::search))
+        .route("/foods/mine", get(foods::mine))
+        .route("/foods/suggest", get(foods::suggest))
         .route("/friends/requests", post(friends::request))
         .route("/friends/requests/{id}", delete(friends::drop_request))
         .route("/friends/requests/{id}/accept", post(friends::accept))

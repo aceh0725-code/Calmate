@@ -87,3 +87,45 @@ pub(crate) fn food_json(r: &rusqlite::Row) -> rusqlite::Result<Value> {
         "fiber": per(r.get(9)?), "sugar": per(r.get(10)?), "sodium": per(r.get(11)?),
     }))
 }
+
+/// Foods this user put in meals, most often first, then most recently.
+pub(crate) async fn mine(State(st): State<AppState>, User(me): User) -> Result<Json<Value>, ApiError> {
+    let db = st.db();
+    let mut q = db.prepare(&format!(
+        "SELECT {COLUMNS} FROM foods JOIN (
+           SELECT food_id, count(*) AS n, max(m.id) AS last FROM meal_items i JOIN meals m ON m.id = i.meal_id
+           WHERE m.user_id = ?1 AND food_id IS NOT NULL GROUP BY food_id) u ON u.food_id = foods.id
+         ORDER BY n DESC, last DESC LIMIT 10"
+    ))?;
+    let rows = q.query_map([me], food_json)?.collect::<Result<Vec<_>, _>>()?;
+    Ok(Json(json!(rows)))
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Room {
+    /// kcal still left today.
+    kcal: f64,
+    /// Protein still wanted today, in g.
+    #[serde(default)]
+    protein: f64,
+}
+
+/// "What to eat?": six home or restaurant dishes (no brands) whose one serving
+/// fits what is left today: 35-90% of the kcal, not too salty, the more protein
+/// the better while protein is still wanted, and a little shuffled each time.
+pub(crate) async fn suggest(State(st): State<AppState>, User(_): User, Query(r): Query<Room>) -> Result<Json<Value>, ApiError> {
+    if r.kcal < 150.0 {
+        return Ok(Json(json!([])));
+    }
+    let top = r.kcal.min(900.0);
+    let kcal = "kcal * ifnull(serving, 100) / 100";
+    let weight = if r.protein > 10.0 { "(ifnull(protein, 0) * 4 + 20) / kcal" } else { "1.0" };
+    let db = st.db();
+    let mut q = db.prepare(&format!(
+        "SELECT {COLUMNS} FROM foods WHERE maker IS NULL AND serving IS NOT NULL AND kcal > 0
+           AND {kcal} BETWEEN ?1 * 0.35 AND ?1 * 0.9 AND ifnull(sodium * serving / 100, 0) < 1500
+         ORDER BY {weight} * (0.5 + abs(random() % 1000) / 1000.0) DESC LIMIT 6"
+    ))?;
+    let rows = q.query_map([top], food_json)?.collect::<Result<Vec<_>, _>>()?;
+    Ok(Json(json!(rows)))
+}

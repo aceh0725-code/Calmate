@@ -11,6 +11,7 @@
   import { toast } from '../toast.svelte.ts';
   import { t } from '../i18n.svelte.ts';
   import { decodePhoto, takenAt } from '../photo.ts';
+  import { api } from '../api.ts';
   import { sfx } from '../sound.ts';
   import Chips from '../lib/Chips.svelte';
   import FoodPick from '../lib/FoodPick.svelte';
@@ -116,6 +117,13 @@
     // An album photo goes to the day and meal it was taken at (EXIF), a new shot to now.
     type = wanted.type ?? mealTypeNow(taken || new Date());
     wanted.type = null;
+    // Picked from "what to eat?" on home: it is what's on the plate.
+    if (wanted.food) {
+      ({ name } = wanted.food);
+      food = wanted.food;
+      kcal = food.kcal;
+      wanted.food = null;
+    }
     day = taken ? dayOf(taken) : (S.day > S.today ? S.today : S.day);
     // The status pill cycles while the phone works, like a little progress story.
     const steps = ['cap.cutting', 'cap.shaping', 'cap.almost'];
@@ -166,6 +174,16 @@
     food = g.food;
     aiName = g.zh;
     auto = false;
+    setPortion(1);
+  }
+
+  // Foods I eat most, one tap away (fetched once per visit, quietly).
+  let mine = $state.raw<Food[]>([]);
+  api<Food[]>('/foods/mine').then((f) => (mine = f), () => {});
+  function pickMine(f: Food) {
+    name = f.name;
+    food = f;
+    aiName = null;
     setPortion(1);
   }
 
@@ -321,6 +339,9 @@
       {#if guesses.length}
         <div class="guess"><span>{t('cap.ai')}</span>{#each guesses as g (g.zh)}<button type="button" class:on={food?.id === g.food.id} onclick={() => pickGuess(g)}>{g.food.name}</button>{/each}</div>
       {:else if aiMsg}<div class="guess"><span>{aiMsg}</span></div>{/if}
+      {#if mine.length && !name.trim()}
+        <div class="guess"><span>{t('cap.mine')}</span>{#each mine as f (f.id)}<button type="button" onclick={() => pickMine(f)}>{f.name}</button>{/each}</div>
+      {/if}
       <Chips options={MEAL_KINDS} bind:value={type} label={mealLabel} />
       {#if extras.length}
         <div class="extras">

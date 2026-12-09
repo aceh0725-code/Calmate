@@ -1,5 +1,5 @@
 import { t } from './i18n.svelte.ts';
-import type { Item, Meal, MealType, NutrientKey } from './types.ts';
+import type { Food, Item, Meal, MealType, NutrientKey } from './types.ts';
 
 // Plain helpers shared by the Svelte screens: dates, meal sums, hand-drawn icons.
 
@@ -55,7 +55,7 @@ export const dayOf = (t = new Date()) => fmtDay(new Date(t.getTime() - 3600e3));
 export const MEAL_KINDS: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
 export const mealLabel = (k: string) => t('meal.' + k);
 /** The meal a + on home's list asked for; Capture takes it once instead of guessing from the time. */
-export const wanted: { type: MealType | null } = { type: null };
+export const wanted: { type: MealType | null; food: Food | null } = { type: null, food: null };
 export function mealTypeNow(t = new Date()): MealType {
   const hr = t.getHours() + t.getMinutes() / 60;
   if (hr >= 4 && hr < 10.5) return 'breakfast';

@@ -36,6 +36,7 @@
         <b>{c.d}</b><small>{c.kcal || (c.r?.meals ? '·' : '')}</small>
       </button>
     {/each}
+    {#each Array(42 - lead - cells.length) as _}<i></i>{/each}
   </div>
 {/key}
 {#if S.day !== S.today}<button class="pill jump" onclick={() => close(S.today)}>{t('cal.today')}</button>{/if}
@@ -43,7 +44,7 @@
 <style>
   .cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
   .cal-head :global(b) { font-size: 20px; color: var(--brown); }
-  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px 2px; text-align: center; }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: 18px repeat(6, 46px); gap: 4px 2px; text-align: center; } /* always six week rows: the sheet keeps one height */
   .cal-grid > :global(small) { font-size: 11px; color: var(--gray); }
   .cd { display: flex; flex-direction: column; align-items: center; padding: 4px 0; border-radius: 12px; min-height: 46px; animation: pop .3s cubic-bezier(.3,1.4,.5,1) both; }
   .cd :global(b) { font-size: 14px; font-weight: 500; width: 26px; height: 26px; line-height: 26px; border-radius: 50%; }

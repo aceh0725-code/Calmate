@@ -8,8 +8,9 @@
 
   let { close, m, uid, day }: SheetProps & { m: Meal; uid: number; day: string } = $props();
 
+  let ask = $state(false); // the delete button turns into the question here, no browser dialog
+
   async function del() {
-    if (!confirm(t('delConfirm'))) return;
     await api(`/meals/${m.id}`, { method: 'DELETE' });
     sfx('trash');
     close();
@@ -18,4 +19,16 @@
   }
 </script>
 
-<div class="form"><button class="row danger" onclick={del}>{t('delete')}</button></div>
+<div class="form">
+  {#if ask}
+    <p class="hint">{t('delConfirm')}</p>
+    <button class="pill danger" onclick={del}>{t('delete')}</button>
+    <button class="row" onclick={() => close()}>{t('cancel')}</button>
+  {:else}
+    <button class="row danger" onclick={() => (ask = true)}>{t('delete')}</button>
+  {/if}
+</div>
+
+<style>
+  .pill.danger { background: var(--red); color: #fff; }
+</style>

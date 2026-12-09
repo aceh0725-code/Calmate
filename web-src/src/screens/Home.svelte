@@ -69,6 +69,11 @@
     location.hash = '#/capture';
   }
 
+  async function pickDay() {
+    const k = await openLazy(SHEETS.calendar);
+    if (k) S.day = k;
+  }
+
   const CUP = 250; // ml per cup
   /** Daily water goal: about 33 ml per kg of the latest weight (CalJimi does the same), else 2 L. */
   const waterGoal = (d: Day) => Math.min(3500, Math.max(1500, Math.round(((d.weight || d.last_weight || 0) * 33 || 2000) / CUP) * CUP));
@@ -151,6 +156,7 @@
 <main class="home">
   <header class="top">
     <div class="logo">calmate</div>
+    <button class="ibtn" aria-label={t('cal.open')} onclick={pickDay}>{@html icon.calendar}</button>
   </header>
   <WeekStrip day={S.day} today={S.today} onpick={(k) => (S.day = k)} {ratio} />
   <section class="book">

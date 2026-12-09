@@ -13,6 +13,7 @@ export const SCREENS = {
 
 export const SHEETS = {
   goal: () => import('./sheets/Goal.svelte'),
+  calendar: () => import('./sheets/Calendar.svelte'),
   weight: () => import('./sheets/Weight.svelte'),
   exercise: () => import('./sheets/Exercise.svelte'),
   canEat: () => import('./sheets/CanEat.svelte'),

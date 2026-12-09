@@ -8,9 +8,9 @@
 </script>
 
 {#if meal.sticker}
-  <img class="st" src={stickerUrl(meal.id)} alt="" decoding="async" bind:this={img} />
+  <img class="st" src={stickerUrl(meal.id, meal.created_at)} alt="" decoding="async" bind:this={img} />
 {:else}
-  <div class="ph" class:cutting><img src={photoUrl(meal.id)} alt="" decoding="async" bind:this={img} /></div>
+  <div class="ph" class:cutting><img src={photoUrl(meal.id, meal.created_at)} alt="" decoding="async" bind:this={img} /></div>
 {/if}
 
 <style>

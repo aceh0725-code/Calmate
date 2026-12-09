@@ -26,5 +26,7 @@ export async function api<T = unknown>(path: string, { json, ...opt }: Options =
 
 api.onAuthLost = null as (() => void) | null;
 
-export const photoUrl = (id: number) => `/api/meals/${id}/photo`;
-export const stickerUrl = (id: number) => `/api/meals/${id}/sticker`;
+// The server caches these for a year, and SQLite gives a deleted newest meal's id to
+// the next one: the creation time in the URL keeps a new meal from showing the old image.
+export const photoUrl = (id: number, v: number) => `/api/meals/${id}/photo?v=${v}`;
+export const stickerUrl = (id: number, v: number) => `/api/meals/${id}/sticker?v=${v}`;

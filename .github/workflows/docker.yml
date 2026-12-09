@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths: [VERSION, server/**, web-src/**, Dockerfile, .github/workflows/docker.yml]
   workflow_dispatch:
+# One build at a time, in push order: otherwise an older run that ends last takes :latest.
+concurrency:
+  group: docker
+  cancel-in-progress: false
 permissions:
   contents: read
   packages: write
